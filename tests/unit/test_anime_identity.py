@@ -708,3 +708,71 @@ def test_resolve_identity_cache_separates_tv_and_movie_hints(monkeypatch):
     assert movie.title_en == "Movie Title"
     assert tv is not movie
     assert fake_cache.set_calls == 2
+
+
+def test_resolve_identity_takes_the_kitsu_id_from_anizip(monkeypatch):
+    """AniZip carries a kitsu id; without Simkl it is the only source for it."""
+    monkeypatch.setattr(
+        simkl_provider,
+        "resolve_ids",
+        lambda provider, value: {"simkl": 10, "mal": 20, "anilist": 30},
+    )
+    monkeypatch.setattr(simkl_provider, "anime_detail", lambda simkl_id: None)
+    monkeypatch.setattr(
+        anizip_provider,
+        "mappings",
+        lambda anilist_id=None, mal_id=None: {"kitsu_id": 49444, "tvdb_id": 40},
+    )
+    monkeypatch.setattr(
+        anilist_provider,
+        "fetch_by_anilist_id",
+        lambda anime_id: {"id": anime_id, "idMal": 20, "title": {"english": "Show"}},
+    )
+    monkeypatch.setattr(anilist_provider, "fetch_by_mal_id", lambda mal_id: None)
+
+    record = identity.resolve_identity({"tvdb_id": 40})
+
+    assert record.kitsu_id == 49444
+
+
+def test_resolve_identity_keeps_the_simkl_kitsu_id_over_anizip(monkeypatch):
+    """Simkl is merged first, so AniZip never overwrites its kitsu id."""
+    monkeypatch.setattr(
+        simkl_provider,
+        "resolve_ids",
+        lambda provider, value: {"simkl": 10, "mal": 20, "anilist": 30, "kitsu": 244},
+    )
+    monkeypatch.setattr(simkl_provider, "anime_detail", lambda simkl_id: None)
+    monkeypatch.setattr(
+        anizip_provider,
+        "mappings",
+        lambda anilist_id=None, mal_id=None: {"kitsu_id": 49444, "tvdb_id": 40},
+    )
+    monkeypatch.setattr(
+        anilist_provider,
+        "fetch_by_anilist_id",
+        lambda anime_id: {"id": anime_id, "idMal": 20, "title": {"english": "Show"}},
+    )
+    monkeypatch.setattr(anilist_provider, "fetch_by_mal_id", lambda mal_id: None)
+
+    record = identity.resolve_identity({"tvdb_id": 40})
+
+    assert record.kitsu_id == 244
+
+
+def test_anizip_mappings_normalize_a_string_kitsu_id():
+    normalized = anizip_provider._normalize_mappings({"mappings": {"kitsu_id": "49444"}})
+
+    assert normalized["kitsu_id"] == 49444
+
+
+def test_anizip_mappings_drop_an_unusable_kitsu_id():
+    for value in (None, "", "not-an-id"):
+        normalized = anizip_provider._normalize_mappings({"mappings": {"kitsu_id": value}})
+
+        assert normalized["kitsu_id"] is None
+
+
+def test_anizip_ids_carry_the_kitsu_id_into_the_record_seed():
+    assert identity._anizip_ids({"kitsu_id": 49444})["kitsu_id"] == 49444
+    assert "kitsu_id" not in identity._anizip_ids({"anilist_id": 1})
