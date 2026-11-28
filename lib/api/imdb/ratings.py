@@ -14,6 +14,11 @@ from lib.utils.kodi.utils import kodilog
 IMDB_BATCH_SIZE = 100
 IMDB_RATING_TTL = timedelta(hours=24)
 IMDB_ID_TTL = timedelta(days=30)
+# After a failed request IMDb is not asked again for a while, so an outage does not
+# stall every page for the request timeout.
+IMDB_OUTAGE_KEY = "imdb_rating_outage"
+IMDB_OUTAGE_TTL = timedelta(minutes=5)
+IMDB_REQUEST_TIMEOUT = 5
 # List items carry these so add_directory_items_batch can rate a whole page at once.
 IMDB_ID_PROPERTY = "jacktook.imdb.id"
 IMDB_TMDB_REF_PROPERTY = "jacktook.imdb.tmdb_ref"
@@ -24,7 +29,11 @@ Rating = Tuple[float, int]
 
 
 def _rating_from_title(title) -> Optional[Rating]:
-    summary = title.get("ratingsSummary") if isinstance(title, dict) else None
+    if not isinstance(title, dict):
+        return None
+    summary = title.get("ratingsSummary")
+    if summary is None:
+        return NO_RATING  # IMDb knows the title but has no rating for it
     if not isinstance(summary, dict):
         return None
     try:
@@ -35,17 +44,20 @@ def _rating_from_title(title) -> Optional[Rating]:
     return (rating, votes)
 
 
-def _fetch_ratings(imdb_ids: List[str]) -> Dict[str, Rating]:
+def _fetch_ratings(imdb_ids: List[str]) -> Optional[Dict[str, Rating]]:
+    """Ratings IMDb returned for the ids, or None when the request failed."""
     query = "{ titles(ids: %s) { id ratingsSummary { aggregateRating voteCount } } }" % (
         json.dumps(imdb_ids)
     )
     try:
-        response = requests.post(GQL_URL, json={"query": query}, headers=GQL_HEADERS, timeout=10)
+        response = requests.post(
+            GQL_URL, json={"query": query}, headers=GQL_HEADERS, timeout=IMDB_REQUEST_TIMEOUT
+        )
         response.raise_for_status()
         titles = (response.json().get("data") or {}).get("titles") or []
     except (requests.RequestException, ValueError, AttributeError) as error:
         kodilog(f"IMDb ratings request failed: {error}")
-        return {}
+        return None
 
     ratings = {}
     for title in titles:
@@ -66,13 +78,17 @@ def get_imdb_ratings(imdb_ids: Iterable[str]) -> Dict[str, Rating]:
         else:
             missing.append(imdb_id)
 
+    if missing and cache.get(IMDB_OUTAGE_KEY) is not None:
+        missing = []
+
     for start in range(0, len(missing), IMDB_BATCH_SIZE):
         batch = missing[start : start + IMDB_BATCH_SIZE]
         fetched = _fetch_ratings(batch)
-        if not fetched:
-            continue
-        for imdb_id in batch:
-            rating = fetched.get(imdb_id, NO_RATING)
+        if fetched is None:
+            cache.set(IMDB_OUTAGE_KEY, True, IMDB_OUTAGE_TTL)
+            break
+        # Ids absent from a successful response are left uncached and asked again later.
+        for imdb_id, rating in fetched.items():
             cache.set(f"imdb_rating|{imdb_id}", rating, IMDB_RATING_TTL)
             ratings[imdb_id] = rating
 

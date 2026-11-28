@@ -47,7 +47,7 @@ def test_failed_request_is_not_cached():
         "requests.post", side_effect=requests.RequestException("boom")
     ):
         assert get_imdb_ratings(["tt1520211"]) == {}
-    assert cache.data == {}
+    assert not [key for key in cache.data if key.startswith("imdb_rating|")]
 
 
 def _item(props):
@@ -86,3 +86,40 @@ def test_apply_without_rateable_items_makes_no_requests():
     with patch.object(ratings, "resolve_imdb_ids") as resolve:
         apply_imdb_ratings([("u", _item({}), True)])
     resolve.assert_not_called()
+
+
+def test_ids_missing_from_a_response_are_not_cached_as_unrated():
+    cache = FakeCache()
+    titles = [_title("tt1520211", 8.1, 100)]
+    with patch.object(ratings, "cache", cache), patch(
+        "requests.post", return_value=_response(titles)
+    ):
+        result = get_imdb_ratings(["tt1520211", "tt7777777"])
+
+    assert result == {"tt1520211": (8.1, 100)}
+    assert "imdb_rating|tt7777777" not in cache.data
+
+
+def test_title_without_ratings_summary_is_cached_as_unrated():
+    cache = FakeCache()
+    titles = [{"id": "tt8888888", "ratingsSummary": None}]
+    with patch.object(ratings, "cache", cache), patch(
+        "requests.post", return_value=_response(titles)
+    ):
+        assert get_imdb_ratings(["tt8888888"]) == {}
+
+    assert cache.data["imdb_rating|tt8888888"] == (0.0, 0)
+
+
+def test_outage_stops_after_first_failed_batch_and_is_remembered():
+    import requests
+
+    cache = FakeCache()
+    ids = [f"tt{n:07d}" for n in range(1, 251)]
+    with patch.object(ratings, "cache", cache), patch(
+        "requests.post", side_effect=requests.RequestException("down")
+    ) as post:
+        assert get_imdb_ratings(ids) == {}
+        assert post.call_count == 1
+        assert get_imdb_ratings(ids) == {}
+        assert post.call_count == 1  # next page does not wait on IMDb again
