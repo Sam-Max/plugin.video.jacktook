@@ -14,7 +14,13 @@ import xbmc
 import xbmcaddon
 import xbmcgui
 from xbmcgui import ListItem, Window
-from xbmcplugin import addDirectoryItems, endOfDirectory, setResolvedUrl
+from xbmcplugin import (
+    SORT_METHOD_UNSORTED,
+    addDirectoryItems,
+    addSortMethod,
+    endOfDirectory,
+    setResolvedUrl,
+)
 from xbmcvfs import (
     File as xbmcvfs_File,
 )
@@ -796,6 +802,10 @@ def add_directory_items_batch(items):
         apply_imdb_ratings(items)
         apply_simkl_indicators(items)
         addDirectoryItems(get_addon_handle(), items)
+        # Without a registered sort method Kodi adds SortByNone with a "%D" (duration)
+        # Label2 mask and reformats every item with it, wiping the rating set via
+        # setLabel2. "%R" renders the default rating (IMDb when enabled, else TMDB).
+        addSortMethod(get_addon_handle(), SORT_METHOD_UNSORTED, labelMask="%L", label2Mask="%R")
 
 
 def is_widget():
