@@ -58,6 +58,13 @@ from lib.utils.player.utils import (
 AUTOPLAY_CONTEXT_NEXT_EPISODE = 1
 ACTIVE_PLAYER_SESSION_PROPERTY = "jacktook_active_player_session"
 ELEMENTUM_RESOLUTION_STATUS_PREFIX = "plugin.video.elementum.resolution_status."
+JACKTORR_RESOLUTION_STATUS_PREFIX = "plugin.video.jacktorr.resolution_status."
+# Plugin URL prefix -> window property prefix used to report failed/cancelled
+# resolution back to Jacktook via the `resolution_token` query parameter.
+RESOLUTION_SIGNAL_ADDONS = (
+    ("plugin://plugin.video.elementum/play", ELEMENTUM_RESOLUTION_STATUS_PREFIX),
+    ("plugin://plugin.video.jacktorr/", JACKTORR_RESOLUTION_STATUS_PREFIX),
+)
 PLAYNEXT_ACTION_PROPERTY = "jacktook_next_dialog_action"
 total_time_errors = ("0.0", "", 0.0, None)
 video_fullscreen_check = "Window.IsActive(fullscreenvideo)"
@@ -124,18 +131,28 @@ class JacktookPLayer(xbmc.Player):
         clear_property(PLAYNEXT_ACTION_PROPERTY)
         kodilog(f"[PLAYER] Activated playback session {self.playback_session_id[:8]}")
 
-    def _scope_elementum_resolution_signal(self):
-        if not self.url or not self.url.startswith("plugin://plugin.video.elementum/play"):
+    def _scope_resolution_signal(self):
+        self._resolution_status_property = None
+        status_prefix = next(
+            (
+                prefix
+                for url_prefix, prefix in RESOLUTION_SIGNAL_ADDONS
+                if self.url and self.url.startswith(url_prefix)
+            ),
+            None,
+        )
+        if status_prefix is None:
             return
 
         session_id = getattr(self, "playback_session_id", "")
         if not session_id:
-            kodilog("[PLAYER] Elementum resolution signal has no playback session")
+            kodilog("[PLAYER] Resolution signal has no playback session")
             return
 
         # Each playback gets its own failure property so late cleanup from an
         # older Elementum player cannot overwrite a newer attempt.
-        failure_property = f"{ELEMENTUM_RESOLUTION_STATUS_PREFIX}{session_id}"
+        failure_property = f"{status_prefix}{session_id}"
+        self._resolution_status_property = failure_property
         clear_property(failure_property)
 
         # A reused Elementum playback URL may already contain an older session
@@ -199,7 +216,7 @@ class JacktookPLayer(xbmc.Player):
         with timing.stage("player_setup"):
             self.set_constants(data)
             self._activate_playback_session()
-            self._scope_elementum_resolution_signal()
+            self._scope_resolution_signal()
             self.clear_playback_properties()
             if not self._is_trakt_tracking_excluded():
                 self.add_external_trakt_scrolling()
@@ -464,12 +481,10 @@ class JacktookPLayer(xbmc.Player):
                 if self.kodi_monitor.abortRequested():
                     kodilog("[PLAYER] monitor: abort requested while waiting for video to start")
                     return
-                elementum_failure_property = (
-                    f"{ELEMENTUM_RESOLUTION_STATUS_PREFIX}{self.playback_session_id}"
-                )
-                if get_property_no_fallback(elementum_failure_property) == "failed":
-                    clear_property(elementum_failure_property)
-                    kodilog("[PLAYER] Elementum reported failed/cancelled resolution")
+                status_property = getattr(self, "_resolution_status_property", None)
+                if status_property and get_property_no_fallback(status_property) == "failed":
+                    clear_property(status_property)
+                    kodilog("[PLAYER] Addon reported failed/cancelled resolution")
                     self.handle_playback_failure()
                     return
 
@@ -1461,6 +1476,7 @@ class JacktookPLayer(xbmc.Player):
         self._simkl_playback_delete_attempted = False
         self._was_superseded = False
         self._playback_error_detected = False
+        self._resolution_status_property = None
         from lib.utils.general.utils import extract_release_group
 
         self.preferred_group = extract_release_group(self.data.get("title", ""))
