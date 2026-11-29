@@ -464,6 +464,13 @@ class JacktookPLayer(xbmc.Player):
             if timing is not None:
                 timing.mark("kodi_wait_begin")
             while not self.isPlayingVideo():
+                if not self._owns_playback_session():
+                    self._was_superseded = True
+                    kodilog("[PLAYER] monitor superseded while waiting for playback")
+                    return
+                if self.kodi_monitor.abortRequested():
+                    kodilog("[PLAYER] monitor: abort requested while waiting for video to start")
+                    return
                 elementum_failure_property = (
                     f"{ELEMENTUM_RESOLUTION_STATUS_PREFIX}"
                     f"{self.playback_session_id}"
@@ -479,13 +486,6 @@ class JacktookPLayer(xbmc.Player):
                 if self._playback_error_detected:
                     kodilog("[PLAYER] monitor detected failed playback resolution")
                     self.handle_playback_failure()
-                    return
-                if not self._owns_playback_session():
-                    self._was_superseded = True
-                    kodilog("[PLAYER] monitor superseded while waiting for playback")
-                    return
-                if self.kodi_monitor.abortRequested():
-                    kodilog("[PLAYER] monitor: abort requested while waiting for video to start")
                     return
                 if get_visibility("Window.IsTopMost(okdialog)"):
                     execute_builtin("SendClick(okdialog, 11)")

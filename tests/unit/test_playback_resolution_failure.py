@@ -316,3 +316,30 @@ def test_monitor_polls_elementum_status_without_cache_fallback(monkeypatch):
 
     no_fallback.assert_any_call(ELEMENTUM_STATUS_KEY)
     assert all(c.args[0] != ELEMENTUM_STATUS_KEY for c in plain.call_args_list)
+
+
+def test_monitor_elementum_failure_handled_once_without_never_started(monkeypatch):
+    player_module = _load_real_player_module(monkeypatch)
+    _nf, _plain, cleared = _stub_monitor_module(monkeypatch, player_module, "failed")
+    player = _monitor_waiting_player(player_module)
+    # Even if the start timeout would be crossed, the failure must win.
+    monkeypatch.setattr(player_module, "PLUGIN_START_FAILURE_TIMEOUT_MS", 0)
+
+    player_module.JacktookPLayer.monitor(player)
+
+    player.handle_playback_failure.assert_called_once_with()
+    player.notify_playback_never_started.assert_not_called()
+    cleared.assert_called_once_with(ELEMENTUM_STATUS_KEY)
+
+
+def test_monitor_superseded_session_ignores_elementum_failure(monkeypatch):
+    player_module = _load_real_player_module(monkeypatch)
+    _nf, _plain, cleared = _stub_monitor_module(monkeypatch, player_module, "failed")
+    player = _monitor_waiting_player(player_module, owns_session=False)
+
+    player_module.JacktookPLayer.monitor(player)
+
+    assert player._was_superseded is True
+    player.handle_playback_failure.assert_not_called()
+    player.notify_playback_never_started.assert_not_called()
+    cleared.assert_not_called()
