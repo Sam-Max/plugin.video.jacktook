@@ -125,9 +125,7 @@ class JacktookPLayer(xbmc.Player):
         kodilog(f"[PLAYER] Activated playback session {self.playback_session_id[:8]}")
 
     def _scope_elementum_resolution_signal(self):
-        if not self.url or not self.url.startswith(
-            "plugin://plugin.video.elementum/play"
-        ):
+        if not self.url or not self.url.startswith("plugin://plugin.video.elementum/play"):
             return
 
         session_id = getattr(self, "playback_session_id", "")
@@ -137,9 +135,7 @@ class JacktookPLayer(xbmc.Player):
 
         # Each playback gets its own failure property so late cleanup from an
         # older Elementum player cannot overwrite a newer attempt.
-        failure_property = (
-            f"{ELEMENTUM_RESOLUTION_STATUS_PREFIX}{session_id}"
-        )
+        failure_property = f"{ELEMENTUM_RESOLUTION_STATUS_PREFIX}{session_id}"
         clear_property(failure_property)
 
         # A reused Elementum playback URL may already contain an older session
@@ -165,10 +161,7 @@ class JacktookPLayer(xbmc.Player):
         )
         self.data["url"] = self.url
 
-        kodilog(
-            f"[PLAYER] Scoped Elementum resolution to "
-            f"{session_id[:8]}"
-        )
+        kodilog(f"[PLAYER] Scoped Elementum resolution to {session_id[:8]}")
 
     def _owns_playback_session(self) -> bool:
         return bool(self.playback_session_id) and (
@@ -472,14 +465,11 @@ class JacktookPLayer(xbmc.Player):
                     kodilog("[PLAYER] monitor: abort requested while waiting for video to start")
                     return
                 elementum_failure_property = (
-                    f"{ELEMENTUM_RESOLUTION_STATUS_PREFIX}"
-                    f"{self.playback_session_id}"
+                    f"{ELEMENTUM_RESOLUTION_STATUS_PREFIX}{self.playback_session_id}"
                 )
                 if get_property_no_fallback(elementum_failure_property) == "failed":
                     clear_property(elementum_failure_property)
-                    kodilog(
-                        "[PLAYER] Elementum reported failed/cancelled resolution"
-                    )
+                    kodilog("[PLAYER] Elementum reported failed/cancelled resolution")
                     self.handle_playback_failure()
                     return
 

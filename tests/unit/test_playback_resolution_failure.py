@@ -48,6 +48,7 @@ def test_source_select_clears_resolving_after_failed_resolution():
 
     window = object.__new__(SourceSelect)
     window.resolved = False
+    window._kodi_resolution_consumed = False
     window.item_information = {}
     window.setProperty = MagicMock()
 
@@ -130,17 +131,12 @@ def test_elementum_scope_clears_only_current_session_signal(monkeypatch):
 
     player = object.__new__(JacktookPLayer)
     player.playback_session_id = "session-two"
-    player.url = (
-        "plugin://plugin.video.elementum/play"
-        "?uri=magnet%3A%3Fxt%3Durn%3Abtih%3ATEST"
-    )
+    player.url = "plugin://plugin.video.elementum/play?uri=magnet%3A%3Fxt%3Durn%3Abtih%3ATEST"
     player.data = {"url": player.url}
 
     JacktookPLayer._scope_elementum_resolution_signal(player)
 
-    clear_property.assert_called_once_with(
-        "plugin.video.elementum.resolution_status.session-two"
-    )
+    clear_property.assert_called_once_with("plugin.video.elementum.resolution_status.session-two")
 
 
 def test_source_select_backgrounds_do_not_fade_while_resolving():
@@ -159,7 +155,7 @@ def test_source_select_backgrounds_do_not_fade_while_resolving():
         r'<animation[^>]*effect="fade"[^>]*'
         r'condition="String\.IsEqual'
         r'\(Window\(\)\.Property\(resolving\),true\)"'
-        r'[^>]*>Conditional</animation>',
+        r"[^>]*>Conditional</animation>",
         xml,
     )
 
@@ -193,11 +189,7 @@ def test_source_select_retry_uses_explicit_playback_handoff():
             pack_select=False,
         )
 
-        assert (
-            resolver_class.call_args_list[0]
-            .kwargs["direct_playback_handoff"]
-            is False
-        )
+        assert resolver_class.call_args_list[0].kwargs["direct_playback_handoff"] is False
         assert window._kodi_resolution_consumed is True
 
         SourceSelect._resolve_item(
@@ -206,11 +198,7 @@ def test_source_select_retry_uses_explicit_playback_handoff():
             pack_select=False,
         )
 
-        assert (
-            resolver_class.call_args_list[1]
-            .kwargs["direct_playback_handoff"]
-            is True
-        )
+        assert resolver_class.call_args_list[1].kwargs["direct_playback_handoff"] is True
 
 
 def test_normal_playback_uses_pending_kodi_resolution(monkeypatch):
@@ -229,9 +217,8 @@ def test_normal_playback_uses_pending_kodi_resolution(monkeypatch):
 
     list_item = MagicMock()
 
-    with (
-        patch.object(player_module, "setResolvedUrl") as set_resolved,
-        patch.object(player_module, "get_addon_handle", return_value=7),
+    with patch.object(player_module, "setResolvedUrl") as set_resolved, patch.object(
+        player_module, "get_addon_handle", return_value=7
     ):
         JacktookPLayer.play_video(player, list_item)
 
@@ -297,6 +284,7 @@ def _stub_monitor_module(monkeypatch, player_module, status):
     monkeypatch.setattr(player_module, "get_property_no_fallback", no_fallback, raising=False)
     monkeypatch.setattr(player_module, "get_property", plain)
     monkeypatch.setattr(player_module, "clear_property", cleared)
+
     def _bounded_sleep(_ms):
         raise AssertionError("monitor kept waiting; failure signal was not honoured")
 
@@ -307,9 +295,7 @@ def _stub_monitor_module(monkeypatch, player_module, status):
 
 def test_monitor_polls_elementum_status_without_cache_fallback(monkeypatch):
     player_module = _load_real_player_module(monkeypatch)
-    no_fallback, plain, _cleared = _stub_monitor_module(
-        monkeypatch, player_module, "failed"
-    )
+    no_fallback, plain, _cleared = _stub_monitor_module(monkeypatch, player_module, "failed")
     player = _monitor_waiting_player(player_module)
 
     player_module.JacktookPLayer.monitor(player)

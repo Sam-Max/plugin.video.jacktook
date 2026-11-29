@@ -649,9 +649,7 @@ class SourceSelect(BaseWindow):
         local_subtitle_path: Optional[str] = None,
     ) -> None:
         self.setProperty("resolving", "true")
-        kodi_resolution_consumed = bool(
-            getattr(self, "_kodi_resolution_consumed", False)
-        )
+        kodi_resolution_consumed = self._kodi_resolution_consumed
 
         resolver_window = ResolverWindow(
             "resolver.xml",
@@ -676,8 +674,7 @@ class SourceSelect(BaseWindow):
             )
 
             self._kodi_resolution_consumed = (
-                kodi_resolution_consumed
-                or playback_resolution_attempted
+                kodi_resolution_consumed or playback_resolution_attempted
             )
         finally:
             if not self.resolved:
