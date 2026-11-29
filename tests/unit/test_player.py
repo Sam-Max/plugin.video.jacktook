@@ -1743,8 +1743,7 @@ def _record_notifications(monkeypatch, player_module):
     monkeypatch.setattr(player_module, "translation", lambda i: f"string-{i}")
     monkeypatch.setattr(player_module, "sleep", MagicMock())
     monkeypatch.setattr(player_module, "get_setting", lambda *_a, **_kw: False)
-    # Keep monitor()'s Elementum resolution-signal poll off the real cache DB.
-    monkeypatch.setattr(player_module, "get_property", lambda *_a, **_kw: None)
+    # monitor() polls the Elementum resolution signal on every wait iteration.
     monkeypatch.setattr(player_module, "get_property_no_fallback", lambda *_a, **_kw: None)
     return notifications
 
