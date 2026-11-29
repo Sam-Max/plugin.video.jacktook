@@ -39,6 +39,7 @@ from lib.utils.kodi.utils import (
     execute_builtin,
     get_addon_handle,
     get_property,
+    get_property_no_fallback,
     get_setting,
     kodilog,
     notification,
@@ -467,7 +468,7 @@ class JacktookPLayer(xbmc.Player):
                     f"{ELEMENTUM_RESOLUTION_STATUS_PREFIX}"
                     f"{self.playback_session_id}"
                 )
-                if get_property(elementum_failure_property) == "failed":
+                if get_property_no_fallback(elementum_failure_property) == "failed":
                     clear_property(elementum_failure_property)
                     kodilog(
                         "[PLAYER] Elementum reported failed/cancelled resolution"

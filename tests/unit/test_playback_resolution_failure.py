@@ -264,3 +264,55 @@ def test_explicit_handoff_uses_player_play(monkeypatch):
 
     set_resolved.assert_not_called()
     player.play.assert_called_once_with(player.url, list_item)
+
+
+ELEMENTUM_STATUS_KEY = "plugin.video.elementum.resolution_status.session-one"
+
+
+def _monitor_waiting_player(player_module, owns_session=True):
+    player = object.__new__(player_module.JacktookPLayer)
+    player.url = "plugin://plugin.video.elementum/play?uri=x"
+    player.data = {}
+    player.playback_session_id = "session-one"
+    player._playback_error_detected = False
+    player._was_superseded = False
+    player.pause_overlay_enabled = False
+    player.pause_overlay = MagicMock()
+    player.isPlayingVideo = MagicMock(return_value=False)
+    player.kodi_monitor = MagicMock(abortRequested=MagicMock(return_value=False))
+    player._owns_playback_session = MagicMock(return_value=owns_session)
+    player.handle_playback_failure = MagicMock()
+    player.notify_playback_never_started = MagicMock()
+    player._release_playback_session = MagicMock()
+    player.clear_playback_properties = MagicMock()
+    player.handle_playback_stop = MagicMock()
+    return player
+
+
+def _stub_monitor_module(monkeypatch, player_module, status):
+    props = {ELEMENTUM_STATUS_KEY: status}
+    no_fallback = MagicMock(side_effect=lambda key: props.get(key))
+    plain = MagicMock(return_value=None)
+    cleared = MagicMock()
+    monkeypatch.setattr(player_module, "get_property_no_fallback", no_fallback, raising=False)
+    monkeypatch.setattr(player_module, "get_property", plain)
+    monkeypatch.setattr(player_module, "clear_property", cleared)
+    def _bounded_sleep(_ms):
+        raise AssertionError("monitor kept waiting; failure signal was not honoured")
+
+    monkeypatch.setattr(player_module, "sleep", _bounded_sleep)
+    monkeypatch.setattr(player_module, "get_visibility", lambda _c: False)
+    return no_fallback, plain, cleared
+
+
+def test_monitor_polls_elementum_status_without_cache_fallback(monkeypatch):
+    player_module = _load_real_player_module(monkeypatch)
+    no_fallback, plain, _cleared = _stub_monitor_module(
+        monkeypatch, player_module, "failed"
+    )
+    player = _monitor_waiting_player(player_module)
+
+    player_module.JacktookPLayer.monitor(player)
+
+    no_fallback.assert_any_call(ELEMENTUM_STATUS_KEY)
+    assert all(c.args[0] != ELEMENTUM_STATUS_KEY for c in plain.call_args_list)
