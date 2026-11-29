@@ -1719,6 +1719,8 @@ def _monitor_player(player_module):
     test_player.skip_intro_enabled = False
     test_player.pause_overlay_enabled = False
     test_player.pause_overlay = MagicMock()
+    test_player._playback_error_detected = False
+    test_player.playback_session_id = ""
     test_player.kodi_monitor = MagicMock(abortRequested=MagicMock(return_value=False))
     for name in (
         "_owns_playback_session",
@@ -1741,6 +1743,8 @@ def _record_notifications(monkeypatch, player_module):
     monkeypatch.setattr(player_module, "translation", lambda i: f"string-{i}")
     monkeypatch.setattr(player_module, "sleep", MagicMock())
     monkeypatch.setattr(player_module, "get_setting", lambda *_a, **_kw: False)
+    # monitor() polls the Elementum resolution signal on every wait iteration.
+    monkeypatch.setattr(player_module, "get_property_no_fallback", lambda *_a, **_kw: None)
     return notifications
 
 

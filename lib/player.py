@@ -39,6 +39,7 @@ from lib.utils.kodi.utils import (
     execute_builtin,
     get_addon_handle,
     get_property,
+    get_property_no_fallback,
     get_setting,
     kodilog,
     notification,
@@ -56,6 +57,7 @@ from lib.utils.player.utils import (
 
 AUTOPLAY_CONTEXT_NEXT_EPISODE = 1
 ACTIVE_PLAYER_SESSION_PROPERTY = "jacktook_active_player_session"
+ELEMENTUM_RESOLUTION_STATUS_PREFIX = "plugin.video.elementum.resolution_status."
 PLAYNEXT_ACTION_PROPERTY = "jacktook_next_dialog_action"
 total_time_errors = ("0.0", "", 0.0, None)
 video_fullscreen_check = "Window.IsActive(fullscreenvideo)"
@@ -113,6 +115,7 @@ class JacktookPLayer(xbmc.Player):
         self.pause_overlay_enabled = False
         self.pause_overlay = PauseInfoOverlay()
         self.media_size = 0
+        self._playback_error_detected = False
 
     def _activate_playback_session(self):
         self.playback_session_id = uuid4().hex
@@ -120,6 +123,45 @@ class JacktookPLayer(xbmc.Player):
         set_property(ACTIVE_PLAYER_SESSION_PROPERTY, self.playback_session_id)
         clear_property(PLAYNEXT_ACTION_PROPERTY)
         kodilog(f"[PLAYER] Activated playback session {self.playback_session_id[:8]}")
+
+    def _scope_elementum_resolution_signal(self):
+        if not self.url or not self.url.startswith("plugin://plugin.video.elementum/play"):
+            return
+
+        session_id = getattr(self, "playback_session_id", "")
+        if not session_id:
+            kodilog("[PLAYER] Elementum resolution signal has no playback session")
+            return
+
+        # Each playback gets its own failure property so late cleanup from an
+        # older Elementum player cannot overwrite a newer attempt.
+        failure_property = f"{ELEMENTUM_RESOLUTION_STATUS_PREFIX}{session_id}"
+        clear_property(failure_property)
+
+        # A reused Elementum playback URL may already contain an older session
+        # marker. Replace it rather than accumulating markers across handoffs.
+        from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+        parsed = urlsplit(self.url)
+        query = [
+            (key, value)
+            for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+            if key != "resolution_token"
+        ]
+        query.append(("resolution_token", session_id))
+
+        self.url = urlunsplit(
+            (
+                parsed.scheme,
+                parsed.netloc,
+                parsed.path,
+                urlencode(query),
+                parsed.fragment,
+            )
+        )
+        self.data["url"] = self.url
+
+        kodilog(f"[PLAYER] Scoped Elementum resolution to {session_id[:8]}")
 
     def _owns_playback_session(self) -> bool:
         return bool(self.playback_session_id) and (
@@ -157,6 +199,7 @@ class JacktookPLayer(xbmc.Player):
         with timing.stage("player_setup"):
             self.set_constants(data)
             self._activate_playback_session()
+            self._scope_elementum_resolution_signal()
             self.clear_playback_properties()
             if not self._is_trakt_tracking_excluded():
                 self.add_external_trakt_scrolling()
@@ -264,7 +307,7 @@ class JacktookPLayer(xbmc.Player):
                 if self.data.get("direct_playback_handoff"):
                     # Internal PlayNext handoff has no pending plugin request.
                     kodilog(
-                        "[PLAYER] play_video: calling Player.play for internal PlayNext handoff"
+                        "[PLAYER] play_video: calling Player.play for explicit playback handoff"
                     )
                     self.play(self.url, list_item)
                 else:
@@ -399,6 +442,10 @@ class JacktookPLayer(xbmc.Player):
 
         self._playback_was_paused = is_paused
 
+    def onPlayBackError(self):
+        self._playback_error_detected = True
+        kodilog("[PLAYER] Kodi reported playback error while resolving")
+
     def monitor(self):
         timing = getattr(self, "_startup_timing", None)
         ensure_dialog_closed = False
@@ -416,6 +463,19 @@ class JacktookPLayer(xbmc.Player):
                     return
                 if self.kodi_monitor.abortRequested():
                     kodilog("[PLAYER] monitor: abort requested while waiting for video to start")
+                    return
+                elementum_failure_property = (
+                    f"{ELEMENTUM_RESOLUTION_STATUS_PREFIX}{self.playback_session_id}"
+                )
+                if get_property_no_fallback(elementum_failure_property) == "failed":
+                    clear_property(elementum_failure_property)
+                    kodilog("[PLAYER] Elementum reported failed/cancelled resolution")
+                    self.handle_playback_failure()
+                    return
+
+                if self._playback_error_detected:
+                    kodilog("[PLAYER] monitor detected failed playback resolution")
+                    self.handle_playback_failure()
                     return
                 if get_visibility("Window.IsTopMost(okdialog)"):
                     execute_builtin("SendClick(okdialog, 11)")
@@ -627,9 +687,12 @@ class JacktookPLayer(xbmc.Player):
             kodilog(f"Error notifying playback start failure: {e}")
 
     def handle_playback_failure(self):
-        self.kill_dialog()
         if self.on_error:
+            # ResolverWindow owns its UI lifecycle. Let its error callback close
+            # only the resolver so SourceSelect remains open underneath.
             self.on_error()
+        else:
+            self.kill_dialog()
         self.stop()
 
     def handle_playback_start(self):
@@ -1397,6 +1460,7 @@ class JacktookPLayer(xbmc.Player):
         self._simkl_resume_playback_observed = False
         self._simkl_playback_delete_attempted = False
         self._was_superseded = False
+        self._playback_error_detected = False
         from lib.utils.general.utils import extract_release_group
 
         self.preferred_group = extract_release_group(self.data.get("title", ""))
