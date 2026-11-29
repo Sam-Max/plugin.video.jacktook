@@ -52,7 +52,7 @@ def test_cancel_playback_signals_kodi_and_stops_player():
     cancel_body = cancel_match.group("body")
     assert "self._cleanup_playback_session()" in cancel_body
     # Must signal Kodi to avoid spinners (setResolvedUrl with False)
-    assert "setResolvedUrl(ADDON_HANDLE, False, ListItem(offscreen=True))" in cancel_body
+    assert "setResolvedUrl(get_addon_handle(), False, ListItem(offscreen=True))" in cancel_body
     # Must actually stop playback started by Player.play()
     assert "self.stop()" in cancel_body
 
@@ -79,7 +79,7 @@ def test_play_video_resolves_direct_url_without_a_second_launch(monkeypatch, url
     test_player.play_video(list_item)
 
     assert events == [("setPath", url), "setResolvedUrl"]
-    set_resolved_url.assert_called_once_with(player_module.ADDON_HANDLE, True, list_item)
+    set_resolved_url.assert_called_once_with(player_module.get_addon_handle(), True, list_item)
     test_player.play.assert_not_called()
     test_player.monitor.assert_called_once_with()
 
@@ -130,7 +130,7 @@ def test_play_video_keeps_plugin_url_on_resolved_url_path(monkeypatch):
     test_player.play_video(list_item)
 
     list_item.setPath.assert_not_called()
-    set_resolved_url.assert_called_once_with(player_module.ADDON_HANDLE, True, list_item)
+    set_resolved_url.assert_called_once_with(player_module.get_addon_handle(), True, list_item)
     test_player.play.assert_not_called()
     test_player.monitor.assert_called_once_with()
 
@@ -390,6 +390,42 @@ def test_simkl_scrobbling_queues_start_pause_resume_and_stop(monkeypatch):
 
     assert [item.args[0] for item in queued.call_args_list] == ["start", "pause", "start", "stop"]
     assert test_player._is_simkl_scrobble_active is False
+
+
+def test_nuvio_progress_sync_is_queued_only_from_playback_stop(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = _player_for_episode(player_module)
+    test_player.data.update({"current_time": 30, "total_time": 60})
+    test_player._is_trakt_scrobble_active = False
+    test_player._is_simkl_scrobble_active = False
+    queued = MagicMock()
+    monkeypatch.setattr(test_player, "_sync_yamtrack_watched", MagicMock())
+    monkeypatch.setattr(test_player, "_queue_nuvio_progress_sync", queued)
+    monkeypatch.setattr(player_module, "set_watched_file", MagicMock())
+    monkeypatch.setattr(player_module, "close_busy_dialog", MagicMock())
+    monkeypatch.setattr(player_module, "clear_property", MagicMock())
+
+    test_player.handle_playback_stop()
+
+    queued.assert_called_once_with()
+
+
+def test_nuvio_progress_sync_uses_a_daemon_worker_and_snapshot(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = _player_for_episode(player_module)
+    test_player.data.update({"current_time": 30, "total_time": 60})
+    thread = MagicMock()
+    monkeypatch.setattr(player_module, "is_nuvio_progress_sync_enabled", lambda: True)
+    monkeypatch.setattr(player_module, "Thread", MagicMock(return_value=thread))
+
+    test_player._queue_nuvio_progress_sync()
+
+    snapshot = player_module.Thread.call_args.kwargs["args"][0]
+    assert snapshot == test_player.data
+    assert snapshot is not test_player.data
+    assert snapshot["ids"] is not test_player.data["ids"]
+    assert thread.daemon is True
+    thread.start.assert_called_once_with()
 
 
 @pytest.mark.parametrize(
@@ -1334,3 +1370,557 @@ def test_handle_next_dialog_action_fallback_uses_season_boundary_episode(monkeyp
     item_data, next_tv_data = args
     assert item_data["mode"] == "tv"
     assert next_tv_data == {"name": "Season Two Premiere", "episode": 1, "season": 2}
+
+
+# --- skip intro/outro segment handling --------------------------------------
+
+
+def _player_for_skip_segments(player_module):
+    test_player = _player_for_episode(player_module)
+    test_player.skip_intro_enabled = True
+    test_player.skip_intro_auto = True
+    test_player.skip_credits_enabled = True
+    test_player.skip_intro_segments = None
+    test_player.skip_intro_handled = {"intro": False, "recap": False, "outro": False}
+    test_player.current_time = 0
+    test_player.total_time = 0
+    test_player.seekTime = MagicMock()
+    return test_player
+
+
+def test_check_skip_intro_resolves_open_ended_outro_to_total_duration(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = _player_for_skip_segments(player_module)
+    test_player.skip_intro_segments = {
+        "outro": {"start_ms": 1746000, "end_ms": None, "start_sec": 1746.0, "end_sec": None}
+    }
+    test_player.current_time = 1747.0
+    test_player.total_time = 1800.0
+
+    test_player.check_skip_intro()
+
+    test_player.seekTime.assert_called_once_with(1800.0)
+    assert test_player.skip_intro_handled["outro"] is True
+
+
+def test_check_skip_intro_waits_for_duration_before_open_ended_trigger(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = _player_for_skip_segments(player_module)
+    test_player.skip_intro_segments = {
+        "outro": {"start_ms": 1746000, "end_ms": None, "start_sec": 1746.0, "end_sec": None}
+    }
+    test_player.current_time = 1747.0
+    test_player.total_time = 0
+
+    test_player.check_skip_intro()
+
+    test_player.seekTime.assert_not_called()
+    assert test_player.skip_intro_handled["outro"] is False
+
+
+def test_check_skip_intro_passes_resolved_open_end_to_the_dialog(monkeypatch):
+    import json as test_json
+
+    player_module = _player_module(monkeypatch)
+    test_player = _player_for_skip_segments(player_module)
+    test_player.skip_intro_auto = False
+    test_player.skip_intro_segments = {
+        "outro": {"start_ms": 1746000, "end_ms": None, "start_sec": 1746.0, "end_sec": None}
+    }
+    test_player.current_time = 1747.0
+    test_player.total_time = 1800.0
+    monkeypatch.setattr(player_module, "translation", lambda _id: "Skip Credits")
+    monkeypatch.setattr(player_module, "action_url_run", lambda **kwargs: kwargs)
+    execute_builtin = MagicMock()
+    monkeypatch.setattr(player_module.xbmc, "executebuiltin", execute_builtin)
+
+    test_player.check_skip_intro()
+
+    assert execute_builtin.call_count == 1
+    payload = execute_builtin.call_args[0][0]
+    segment_data = test_json.loads(payload["segment_data"])
+    assert segment_data["end_ms"] == 1800000
+    assert segment_data["end_sec"] == 1800.0
+    assert payload["skip_label"] == "Skip Credits"
+
+
+def test_check_skip_intro_skips_closed_intro_window_normally(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = _player_for_skip_segments(player_module)
+    test_player.skip_intro_segments = {
+        "intro": {"start_ms": 228664, "end_ms": 246143, "start_sec": 228.664, "end_sec": 246.143}
+    }
+    test_player.current_time = 100.0
+    test_player.total_time = 1800.0
+
+    test_player.check_skip_intro()
+
+    test_player.seekTime.assert_not_called()
+    assert test_player.skip_intro_handled["intro"] is False
+
+
+def test_check_next_dialog_defers_while_skip_window_is_active(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = _player_for_skip_segments(player_module)
+    test_player.data["mode"] = "tv"
+    test_player.total_time = 2900.0
+    test_player.current_time = 2860.0
+    test_player.playback_started_properly = True
+    test_player.watched_percentage = 98.0
+    test_player.next_dialog = True
+    test_player.playing_next_time = 50
+    test_player.skip_intro_segments = {
+        "outro": {"start_ms": 2806000, "end_ms": 2866900, "start_sec": 2806.0, "end_sec": 2866.9}
+    }
+    test_player.skip_intro_auto = False
+    open_next = MagicMock()
+    monkeypatch.setattr(test_player, "_open_next_dialog", open_next)
+    monkeypatch.setattr(player_module, "get_setting", lambda *_args, **_kw: "")
+
+    test_player.check_next_dialog()
+
+    open_next.assert_not_called()
+
+
+def test_check_next_dialog_opens_after_skip_window_resolves(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = _player_for_skip_segments(player_module)
+    test_player.data["mode"] = "tv"
+    test_player.total_time = 2900.0
+    test_player.current_time = 2870.0
+    test_player.playback_started_properly = True
+    test_player.watched_percentage = 99.0
+    test_player.next_dialog = True
+    test_player.playing_next_time = 50
+    test_player.skip_intro_segments = {
+        "outro": {"start_ms": 2806000, "end_ms": 2866900, "start_sec": 2806.0, "end_sec": 2866.9}
+    }
+    test_player.skip_intro_handled["outro"] = True
+    test_player.skip_intro_auto = False
+    open_next = MagicMock()
+    monkeypatch.setattr(test_player, "_open_next_dialog", open_next)
+    monkeypatch.setattr(player_module, "get_setting", lambda *_args, **_kw: "")
+
+    test_player.check_next_dialog()
+
+    open_next.assert_called_once()
+
+
+def test_check_next_dialog_does_not_defer_in_auto_skip_mode(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = _player_for_skip_segments(player_module)
+    test_player.data["mode"] = "tv"
+    test_player.total_time = 2900.0
+    test_player.current_time = 2860.0
+    test_player.playback_started_properly = True
+    test_player.watched_percentage = 98.0
+    test_player.next_dialog = True
+    test_player.playing_next_time = 50
+    test_player.skip_intro_segments = {
+        "outro": {"start_ms": 2806000, "end_ms": 2866900, "start_sec": 2806.0, "end_sec": 2866.9}
+    }
+    test_player.skip_intro_auto = True
+    open_next = MagicMock()
+    monkeypatch.setattr(test_player, "_open_next_dialog", open_next)
+    monkeypatch.setattr(player_module, "get_setting", lambda *_args, **_kw: "")
+
+    test_player.check_next_dialog()
+
+    open_next.assert_called_once()
+
+
+def test_check_skip_intro_rearms_window_after_resume_past_it(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = _player_for_skip_segments(player_module)
+    test_player.skip_intro_segments = {
+        "intro": {"start_ms": 152199, "end_ms": 243468, "start_sec": 152.199, "end_sec": 243.468}
+    }
+    # Resume at 28:11: the intro window is long gone, nothing must fire and
+    # the segment must stay re-armable.
+    test_player.current_time = 1691.0
+    test_player.total_time = 2900.0
+
+    test_player.check_skip_intro()
+
+    assert test_player.skip_intro_handled["intro"] is False
+
+    # Seeking back into the window must (re)arm the skip dialog.
+    test_player.skip_intro_auto = False
+    monkeypatch.setattr(player_module, "translation", lambda _id: "Skip Intro")
+    monkeypatch.setattr(player_module, "action_url_run", lambda **kwargs: kwargs)
+    execute_builtin = MagicMock()
+    monkeypatch.setattr(player_module.xbmc, "executebuiltin", execute_builtin)
+    test_player.current_time = 200.0
+
+    test_player.check_skip_intro()
+
+    assert test_player.skip_intro_handled["intro"] is True
+    assert execute_builtin.call_count == 1
+    assert execute_builtin.call_args[0][0]["skip_label"] == "Skip Intro"
+
+
+# ---------------------------------------------------------------------------
+# Playback never started: notification paths (missing torrent client feedback)
+# ---------------------------------------------------------------------------
+
+
+def _bare_player(player_module):
+    player = object.__new__(player_module.JacktookPLayer)
+    player.url = ""
+    return player
+
+
+def test_plugin_start_failure_ignored_for_direct_urls(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = _bare_player(player_module)
+    test_player.url = "https://example.com/stream.m3u8"
+    monkeypatch.setattr(player_module, "get_visibility", lambda _cond: False)
+
+    assert (
+        test_player._plugin_start_failure_detected(
+            player_module.PLUGIN_START_FAILURE_TIMEOUT_MS + 1000
+        )
+        is False
+    )
+
+
+def test_plugin_start_failure_ignored_within_timeout(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = _bare_player(player_module)
+    test_player.url = "plugin://plugin.video.elementum/play?uri=x"
+    monkeypatch.setattr(player_module, "get_visibility", lambda _cond: False)
+
+    assert (
+        test_player._plugin_start_failure_detected(
+            player_module.PLUGIN_START_FAILURE_TIMEOUT_MS - 100
+        )
+        is False
+    )
+
+
+@pytest.mark.parametrize(
+    "dialog_condition",
+    [
+        "Window.IsVisible(busydialog)",
+        "Window.IsVisible(busydialognocancel)",
+        # Jacktorr buffers behind a DialogProgress.
+        "Window.IsVisible(progressdialog)",
+        "Window.IsVisible(extendedprogressdialog)",
+    ],
+)
+def test_plugin_start_failure_ignored_while_client_dialog_visible(monkeypatch, dialog_condition):
+    player_module = _player_module(monkeypatch)
+    test_player = _bare_player(player_module)
+    test_player.url = "plugin://plugin.video.jacktorr/play_magnet?magnet=x"
+    monkeypatch.setattr(player_module, "get_visibility", lambda cond: cond == dialog_condition)
+
+    assert (
+        test_player._plugin_start_failure_detected(
+            player_module.PLUGIN_START_FAILURE_TIMEOUT_MS + 1000
+        )
+        is False
+    )
+
+
+def test_plugin_start_failure_ignored_for_a_slow_torrent_without_any_ceiling(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = _bare_player(player_module)
+    test_player.url = "plugin://plugin.video.jacktorr/play_magnet?magnet=x"
+    monkeypatch.setattr(
+        player_module,
+        "get_visibility",
+        lambda cond: cond == "Window.IsVisible(progressdialog)",
+    )
+
+    # A cold torrent can buffer for minutes: the dialog is the client saying it works.
+    assert test_player._plugin_start_failure_detected(10 * 60 * 1000) is False
+
+
+def test_plugin_start_failure_ignored_while_kodi_is_caching(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = _bare_player(player_module)
+    test_player.url = "plugin://plugin.video.jacktorr/play_magnet?magnet=x"
+    monkeypatch.setattr(player_module, "get_visibility", lambda cond: cond == "Player.Caching")
+
+    assert test_player._plugin_start_failure_detected(10 * 60 * 1000) is False
+
+
+def test_plugin_start_failure_ignored_during_media_grace(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = _bare_player(player_module)
+    test_player.url = "plugin://plugin.video.jacktorr/play_magnet?magnet=x"
+    monkeypatch.setattr(player_module, "get_visibility", lambda cond: cond == "Player.HasMedia")
+
+    grace_deadline = (
+        player_module.PLUGIN_START_FAILURE_TIMEOUT_MS + player_module.PLUGIN_START_MEDIA_GRACE_MS
+    )
+
+    assert test_player._plugin_start_failure_detected(grace_deadline - 1000) is False
+
+
+def test_plugin_start_failure_detected_when_media_never_starts(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = _bare_player(player_module)
+    test_player.url = "plugin://plugin.video.jacktorr/play_magnet?magnet=x"
+    monkeypatch.setattr(player_module, "get_visibility", lambda cond: cond == "Player.HasMedia")
+
+    grace_deadline = (
+        player_module.PLUGIN_START_FAILURE_TIMEOUT_MS + player_module.PLUGIN_START_MEDIA_GRACE_MS
+    )
+
+    assert test_player._plugin_start_failure_detected(grace_deadline + 1000) is True
+
+
+def test_plugin_start_failure_detected_when_resolution_gave_up(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = _bare_player(player_module)
+    test_player.url = "plugin://plugin.video.elementum/play?uri=x"
+    monkeypatch.setattr(player_module, "get_visibility", lambda _cond: False)
+
+    assert (
+        test_player._plugin_start_failure_detected(
+            player_module.PLUGIN_START_FAILURE_TIMEOUT_MS + 1000
+        )
+        is True
+    )
+
+
+def test_notify_playback_never_started_uses_localized_notification(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = _bare_player(player_module)
+    notifications = []
+    monkeypatch.setattr(
+        player_module, "notification", lambda *a, **kw: notifications.append((a, kw))
+    )
+    monkeypatch.setattr(player_module, "translation", lambda i: f"string-{i}")
+
+    test_player.notify_playback_never_started()
+
+    assert notifications and notifications[0][0][0] == "string-91059"
+
+
+def test_notify_playback_never_started_swallows_errors(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = _bare_player(player_module)
+
+    def boom(*_a, **_kw):
+        raise RuntimeError("no UI in this context")
+
+    monkeypatch.setattr(player_module, "notification", boom)
+
+    test_player.notify_playback_never_started()
+
+
+def _monitor_player(player_module):
+    """Bare player wired so monitor() runs its wait loop without Kodi."""
+    test_player = object.__new__(player_module.JacktookPLayer)
+    test_player.url = "plugin://plugin.video.elementum/play?uri=x"
+    test_player.data = {}
+    test_player.skip_intro_enabled = False
+    test_player.pause_overlay_enabled = False
+    test_player.pause_overlay = MagicMock()
+    test_player._playback_error_detected = False
+    test_player.playback_session_id = ""
+    test_player.kodi_monitor = MagicMock(abortRequested=MagicMock(return_value=False))
+    for name in (
+        "_owns_playback_session",
+        "select_audio_stream",
+        "handle_subtitle_selection",
+        "handle_playback_start",
+        "handle_playback_stop",
+        "clear_playback_properties",
+        "_release_playback_session",
+    ):
+        setattr(test_player, name, MagicMock(return_value=True))
+    return test_player
+
+
+def _record_notifications(monkeypatch, player_module):
+    notifications = []
+    monkeypatch.setattr(
+        player_module, "notification", lambda *a, **kw: notifications.append((a, kw))
+    )
+    monkeypatch.setattr(player_module, "translation", lambda i: f"string-{i}")
+    monkeypatch.setattr(player_module, "sleep", MagicMock())
+    monkeypatch.setattr(player_module, "get_setting", lambda *_a, **_kw: False)
+    # Keep monitor()'s Elementum resolution-signal poll off the real cache DB.
+    monkeypatch.setattr(player_module, "get_property", lambda *_a, **_kw: None)
+    return notifications
+
+
+def test_monitor_okdialog_dismissal_notifies_exactly_once(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = _monitor_player(player_module)
+    test_player.isPlayingVideo = MagicMock(return_value=False)
+    builtins = []
+    monkeypatch.setattr(player_module, "execute_builtin", lambda *a, **kw: builtins.append(a))
+    monkeypatch.setattr(
+        player_module, "get_visibility", lambda cond: cond == "Window.IsTopMost(okdialog)"
+    )
+    notifications = _record_notifications(monkeypatch, player_module)
+
+    test_player.monitor()
+
+    assert [args[0] for args in builtins] == ["SendClick(okdialog, 11)"]
+    assert len(notifications) == 1
+    assert notifications[0][0][0] == "string-91059"
+    assert notifications[0][1] == {"time": 5000}
+    # A dismissed start dialog ends the wait loop, so monitoring must not fall
+    # through into playback handling (and must not notify a second time).
+    test_player.handle_playback_start.assert_not_called()
+
+
+def test_monitor_timeout_notifies_exactly_once_and_keeps_monitoring(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = _monitor_player(player_module)
+    timeout_polls = (
+        player_module.PLUGIN_START_FAILURE_TIMEOUT_MS // player_module.PLUGIN_START_POLL_INTERVAL_MS
+    )
+    # Polling crosses the 15 s threshold and keeps running afterwards; the final
+    # True enters playback handling and the trailing False exits the main loop.
+    test_player.isPlayingVideo = MagicMock(
+        side_effect=[False] * (timeout_polls + 5) + [True, False]
+    )
+    monkeypatch.setattr(player_module, "get_visibility", lambda _cond: False)
+    notifications = _record_notifications(monkeypatch, player_module)
+
+    test_player.monitor()
+
+    assert len(notifications) == 1
+    assert notifications[0][0][0] == "string-91059"
+    # Monitoring continued past the notification into playback handling.
+    test_player.handle_playback_start.assert_called_once_with()
+
+
+def test_update_pause_overlay_shows_on_pause_and_hides_on_resume(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = object.__new__(player_module.JacktookPLayer)
+    test_player.pause_overlay_enabled = True
+    test_player.pause_overlay = MagicMock(visible=False)
+    test_player.media_size = 9_000_000_000
+    test_player.total_time = 7200
+    monkeypatch.setattr(player_module, "get_current_streams", lambda: ({}, {}))
+    monkeypatch.setattr(
+        player_module,
+        "build_overlay_lines",
+        lambda size, duration, v, a: (f"{size}/{duration}", ""),
+    )
+
+    monkeypatch.setattr(player_module, "get_visibility", lambda cond: cond == "Player.Paused")
+    test_player.update_pause_overlay()
+    test_player.pause_overlay.show.assert_called_once_with("9000000000/7200", "")
+
+    monkeypatch.setattr(player_module, "get_visibility", lambda cond: False)
+    test_player.update_pause_overlay()
+    test_player.pause_overlay.hide.assert_called_once()
+
+
+def test_resolve_media_size_falls_back_to_source_size_for_single_files(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = object.__new__(player_module.JacktookPLayer)
+    test_player.getPlayingFile = MagicMock(return_value="plugin://plugin.video.elementum/play")
+    monkeypatch.setattr(player_module, "get_file_size", lambda path: 0)
+
+    test_player.data = {"source_size": 4_000_000_000, "is_pack": False}
+    test_player._resolve_media_size()
+    assert test_player.media_size == 4_000_000_000
+
+    test_player.data = {"source_size": 40_000_000_000, "is_pack": True}
+    test_player._resolve_media_size()
+    assert test_player.media_size == 0
+
+
+@pytest.mark.parametrize("internal_handoff", [False, True])
+def test_startup_timing_separates_preparation_handoff_and_kodi_wait(monkeypatch, internal_handoff):
+    player_module = _player_module(monkeypatch)
+    test_player = _monitor_player(player_module)
+    test_player.url = "https://private.invalid/video?token=secret-token"
+    test_player.data = {"direct_playback_handoff": internal_handoff, "title": "PRIVATE_TITLE"}
+    test_player.isPlayingVideo = MagicMock(side_effect=[False, True, False])
+    test_player.play = MagicMock()
+    for name in ("_handle_trakt_scrobble", "_handle_simkl_scrobble", "handle_subtitles"):
+        setattr(test_player, name, MagicMock())
+    test_player._check_volume = MagicMock(return_value=True)
+    monkeypatch.setattr(player_module, "get_visibility", lambda _cond: False)
+    _record_notifications(monkeypatch, player_module)
+    logger = MagicMock()
+    monkeypatch.setattr(player_module.xbmc, "log", logger)
+    set_resolved = MagicMock()
+    monkeypatch.setattr(player_module, "setResolvedUrl", set_resolved)
+
+    test_player.play_video(MagicMock())
+
+    lines = [item.args[0] for item in logger.call_args_list if "[PLAYBACK-TIMING]" in item.args[0]]
+    stages = [re.search(r"stage=(\w+)", line).group(1) for line in lines]
+    assert stages == [
+        "volume_check",
+        "trakt",
+        "simkl_queue",
+        "subtitles",
+        "handoff_begin",
+        "kodi_handoff",
+        "kodi_wait_begin",
+        "kodi_playing",
+        "startup_total",
+    ]
+    assert len({re.search(r"trace=(\w+)", line).group(1) for line in lines}) == 1
+    assert all("elapsed_ms=" in line and "total_ms=" in line for line in lines)
+    assert all(
+        item.args[1] == player_module.xbmc.LOGINFO
+        for item in logger.call_args_list
+        if "[PLAYBACK-TIMING]" in item.args[0]
+    )
+    assert not any(
+        secret in "\n".join(lines)
+        for secret in ("private.invalid", "secret-token", "PRIVATE_TITLE")
+    )
+    assert test_player.play.call_count == int(internal_handoff)
+    assert set_resolved.call_count == int(not internal_handoff)
+
+
+def test_startup_timing_does_not_report_playing_when_kodi_aborts(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = _monitor_player(player_module)
+    test_player.url = "https://stream"
+    test_player.isPlayingVideo = MagicMock(return_value=False)
+    test_player.kodi_monitor.abortRequested.return_value = True
+    test_player._check_volume = MagicMock(return_value=True)
+    for name in ("_handle_trakt_scrobble", "_handle_simkl_scrobble", "handle_subtitles"):
+        setattr(test_player, name, MagicMock())
+    monkeypatch.setattr(player_module, "setResolvedUrl", MagicMock())
+    logger = MagicMock()
+    monkeypatch.setattr(player_module.xbmc, "log", logger)
+
+    test_player.play_video(MagicMock())
+
+    lines = [item.args[0] for item in logger.call_args_list if "[PLAYBACK-TIMING]" in item.args[0]]
+    assert any("stage=startup_total" in line and "outcome=not_started" in line for line in lines)
+    assert not any("stage=kodi_playing" in line for line in lines)
+
+
+def test_player_run_does_not_log_private_url_fragment(monkeypatch):
+    player_module = _player_module(monkeypatch)
+    test_player = _player_for_episode(player_module)
+    test_player.url = "https://private.invalid/video?token=secret-token"
+    test_player.PLAYLIST = MagicMock()
+    test_player._was_superseded = False
+    for name in (
+        "set_constants",
+        "_activate_playback_session",
+        "clear_playback_properties",
+        "mark_watched",
+        "play_video",
+    ):
+        setattr(test_player, name, MagicMock())
+    test_player._is_trakt_tracking_excluded = MagicMock(return_value=True)
+    test_player._drain_nextep_queue = MagicMock(return_value=False)
+    monkeypatch.setattr(player_module, "make_listing", MagicMock())
+    logger = MagicMock()
+    monkeypatch.setattr(player_module.xbmc, "log", logger)
+
+    test_player.run({"mode": "tv", "title": "PRIVATE_TITLE"})
+
+    output = "\n".join(item.args[0] for item in logger.call_args_list)
+    assert "private.invalid" not in output
+    assert "secret-token" not in output
+    assert "PRIVATE_TITLE" not in output

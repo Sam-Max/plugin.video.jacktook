@@ -15,11 +15,13 @@ from lib.utils.debrid.debrid_utils import (
     get_debrid_pack_direct_url,
     is_supported_debrid_type,
 )
+from lib.utils.debrid.debrid_utils import _is_torrent_ready_in_debrid
 from lib.utils.general.utils import (
     DebridType,
     Indexer,
     IndexerType,
     Players,
+    filter_by_auto_play_quality,
     torrent_clients,
 )
 from lib.utils.kodi.logging import summarize_locator_for_log
@@ -31,7 +33,7 @@ from lib.utils.kodi.utils import (
     execute_builtin,
     get_setting,
     is_elementum_addon,
-    is_jacktorr_addon,
+    is_jacktorr_addon_enabled,
     is_torrest_addon,
     notification,
     translation,
@@ -83,7 +85,7 @@ def _build_elementum_movie_file_match(title: Any) -> str:
 
 def resolve_playback_url(data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     indexer_type: str = data.get("type", "")
-    debrid_type: str = data.get("debrid_type", "")
+    debrid_type: Any = data.get("debrid_type", "")
     is_pack: bool = data.get("is_pack", False)
 
     if indexer_type in [IndexerType.DIRECT, IndexerType.STREMIO_DEBRID]:
@@ -125,11 +127,42 @@ def resolve_playback_url(data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             return data
         return None
 
+    if not isinstance(debrid_type, str):
+        return None
+
     addon_url = get_torrent_url(data)
     if addon_url:
         data["url"] = addon_url
         return data
     return None
+
+
+def resolve_failure_reason(data: Dict[str, Any]) -> str:
+    """Best-effort reason for why resolve_playback_url() returned None.
+
+    Never mutates ``data`` and never raises: it is only used for logging.
+    """
+    indexer_type: str = data.get("type", "")
+    debrid_type: str = data.get("debrid_type", "")
+
+    if indexer_type in [IndexerType.DIRECT, IndexerType.STREMIO_DEBRID]:
+        if data.get("indexer") == Indexer.EASYNEWS:
+            return "easynews_url_unresolved"
+        if data.get("url"):
+            return "none"
+        return "missing_url"
+
+    if is_supported_debrid_type(debrid_type):
+        info_hash = data.get("info_hash", "")
+        if not info_hash:
+            return "debrid_missing_info_hash"
+        if not _is_torrent_ready_in_debrid(debrid_type, info_hash):
+            return "debrid_torrent_not_ready"
+        return "debrid_link_unresolved"
+
+    if data.get("is_torrent") or data.get("magnet") or data.get("info_hash"):
+        return "torrent_client_unresolved"
+    return "missing_url"
 
 
 def get_easynews_url(data: Dict[str, Any]) -> Optional[str]:
@@ -226,9 +259,10 @@ def get_elementum_url(
             nolabel=translation(90606),
         ):
             execute_builtin("InstallAddon(plugin.video.elementum)")
+            notification(translation(91058) % "Elementum")
         else:
             notification(translation(30252))
-            return None
+        return None
 
     tmdb_id = ids.get("tmdb_id", "") if isinstance(ids, dict) else ""
     uri = url or magnet
@@ -333,13 +367,16 @@ def build_elementum_pack_next_playback(
 
     magnet = uri if uri.startswith("magnet:") else ""
     torrent_url = "" if magnet else uri
-    next_data["url"] = get_elementum_url(
+    next_url = get_elementum_url(
         magnet,
         torrent_url,
         "tv",
         ids,
         data=next_data,
     )
+    if not next_url:
+        return None
+    next_data["url"] = next_url
     return next_data
 
 
@@ -348,7 +385,7 @@ def get_jacktorr_url(magnet: str, url: str, data: Optional[Dict[str, Any]] = Non
         f"Preparing Jacktorr URL with magnet={summarize_locator_for_log(magnet)!r}, url={summarize_locator_for_log(url)!r}, has_magnet={bool(magnet)}, has_url={bool(url)}",
         level=LOGDEBUG,
     )
-    if not is_jacktorr_addon():
+    if not is_jacktorr_addon_enabled():
         if Dialog().yesno(
             translation(30253),
             translation(30255),
@@ -356,9 +393,10 @@ def get_jacktorr_url(magnet: str, url: str, data: Optional[Dict[str, Any]] = Non
             nolabel=translation(90606),
         ):
             execute_builtin("InstallAddon(plugin.video.jacktorr)")
+            notification(translation(91058) % "Jacktorr")
         else:
             notification(translation(30253))
-            return None
+        return None
 
     _save_jacktorr_playback_metadata(magnet, data or {})
     poster = (data or {}).get("poster") or ""
@@ -448,9 +486,10 @@ def get_torrest_url(magnet: str, url: str) -> Optional[str]:
             nolabel=translation(90606),
         ):
             execute_builtin("InstallAddon(plugin.video.torrest)")
+            notification(translation(91058) % "Torrest")
         else:
             notification(translation(30250))
-            return None
+        return None
     if magnet:
         _url = f"plugin://plugin.video.torrest/play_magnet?magnet={quote(magnet)}"
     elif url:
@@ -595,7 +634,7 @@ def autoscrape_next_episode(
 
         # Apply auto_play heuristics to select best source
         preferred_quality = str(get_setting("auto_play_quality", "1080p"))
-        quality_matches = [r for r in results if preferred_quality.lower() in r.quality.lower()]
+        quality_matches = filter_by_auto_play_quality(results, preferred_quality)
         if not quality_matches:
             quality_matches = results
 

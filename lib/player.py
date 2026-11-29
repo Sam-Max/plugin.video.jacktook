@@ -1,3 +1,4 @@
+import time
 from datetime import date
 from json import dumps as json_dumps
 from json import loads
@@ -10,19 +11,25 @@ from xbmc import getCondVisibility as get_visibility
 from xbmcgui import Dialog, ListItem
 from xbmcplugin import setResolvedUrl
 
+from lib.api.nuvio import NuvioClient, is_nuvio_progress_sync_enabled
 from lib.api.simkl import SimklClient, is_simkl_scrobbling_enabled
 from lib.api.trakt.trakt import TraktAPI, TraktLists, TraktScrobble
 from lib.api.trakt.trakt_utils import is_trakt_auth
 from lib.clients.subtitle.utils import get_language_code
 from lib.clients.tmdb.utils.utils import get_movie_keywords, tmdb_get
 from lib.db.cached import cache
+from lib.gui.pause_info_overlay import (
+    PauseInfoOverlay,
+    build_overlay_lines,
+    get_current_streams,
+    get_file_size,
+)
 from lib.utils.general.utils import (
     make_listing,
     set_watched_file,
 )
 from lib.utils.kodi.settings import subtitle_automation_enabled
 from lib.utils.kodi.utils import (
-    ADDON_HANDLE,
     PLAYLIST,
     action_url_run,
     build_url,
@@ -30,6 +37,7 @@ from lib.utils.kodi.utils import (
     close_all_dialog,
     close_busy_dialog,
     execute_builtin,
+    get_addon_handle,
     get_property,
     get_setting,
     kodilog,
@@ -38,6 +46,7 @@ from lib.utils.kodi.utils import (
     sleep,
     translation,
 )
+from lib.utils.player.timing import PlaybackTiming
 from lib.utils.player.utils import (
     autoscrape_next_episode,
     build_elementum_pack_next_playback,
@@ -51,6 +60,23 @@ ELEMENTUM_RESOLUTION_STATUS_PREFIX = "plugin.video.elementum.resolution_status."
 PLAYNEXT_ACTION_PROPERTY = "jacktook_next_dialog_action"
 total_time_errors = ("0.0", "", 0.0, None)
 video_fullscreen_check = "Window.IsActive(fullscreenvideo)"
+SKIP_SEGMENT_LABEL_IDS = {"intro": 90160, "recap": 90161, "outro": 90169}
+# Only a closed busy dialog after this wait counts as a failed plugin:// start.
+PLUGIN_START_FAILURE_TIMEOUT_MS = 15000
+PLUGIN_START_POLL_INTERVAL_MS = 100
+# A visible loading dialog means the client itself is still working: Jacktorr
+# buffers behind a DialogProgress, Kodi itself shows busydialog while opening a
+# stream. This is an explicit "I am working" signal, so it is trusted for as long
+# as it is shown: a cold torrent can legitimately take minutes.
+PLUGIN_START_DIALOG_CONDITIONS = (
+    "Window.IsVisible(busydialog)",
+    "Window.IsVisible(busydialognocancel)",
+    "Window.IsVisible(progressdialog)",
+    "Window.IsVisible(extendedprogressdialog)",
+)
+# Player.HasMedia only proves the file was opened, not that it is progressing.
+# Give Kodi a bounded grace period to start decoding before calling it stuck.
+PLUGIN_START_MEDIA_GRACE_MS = 30000
 
 
 class JacktookPLayer(xbmc.Player):
@@ -85,6 +111,9 @@ class JacktookPLayer(xbmc.Player):
         self._trakt_playback_delete_attempted = False
         self.playback_session_id = ""
         self._was_superseded = False
+        self.pause_overlay_enabled = False
+        self.pause_overlay = PauseInfoOverlay()
+        self.media_size = 0
         self._playback_error_detected = False
 
     def _activate_playback_session(self):
@@ -172,23 +201,23 @@ class JacktookPLayer(xbmc.Player):
     def run(self, data=None):
         if data is None:
             data = {}
-        self.set_constants(data)
-        self._activate_playback_session()
-        self._scope_elementum_resolution_signal()
-        self.clear_playback_properties()
-        if not self._is_trakt_tracking_excluded():
-            self.add_external_trakt_scrolling()
-        self.mark_watched(data)
+        timing = self._startup_timing = PlaybackTiming("player")
+        with timing.stage("player_setup"):
+            self.set_constants(data)
+            self._activate_playback_session()
+            self._scope_elementum_resolution_signal()
+            self.clear_playback_properties()
+            if not self._is_trakt_tracking_excluded():
+                self.add_external_trakt_scrolling()
+            self.mark_watched(data)
 
         close_busy_dialog()
-        kodilog(
-            f"[PLAYER] run() started: url_type={'plugin' if self.url.startswith('plugin://') else 'direct'}, "
-            f"mode={data.get('mode')}, url_start={self.url[:80]}"
-        )
+        kodilog("[PLAYER] run() started")
 
         try:
-            self.list_item = make_listing(data)
-            self.PLAYLIST.add(self.url, self.list_item)
+            with timing.stage("list_item"):
+                self.list_item = make_listing(data)
+                self.PLAYLIST.add(self.url, self.list_item)
             self.play_video(self.list_item)
         except Exception as e:
             self.run_error(e)
@@ -258,32 +287,44 @@ class JacktookPLayer(xbmc.Player):
         return True
 
     def play_video(self, list_item):
+        timing = getattr(self, "_startup_timing", None)
+        if timing is None or timing.finished:
+            timing = self._startup_timing = PlaybackTiming("player")
         close_busy_dialog()
 
-        if not self._check_volume():
+        with timing.stage("volume_check"):
+            volume_ok = self._check_volume()
+        if not volume_ok:
+            timing.finish("cancelled")
             self.cancel_playback()
             return
 
         try:
-            self._handle_trakt_scrobble(list_item)
-            self._handle_simkl_scrobble()
-            self.handle_subtitles(list_item)
+            with timing.stage("trakt"):
+                self._handle_trakt_scrobble(list_item)
+            with timing.stage("simkl_queue"):
+                self._handle_simkl_scrobble()
+            with timing.stage("subtitles"):
+                self.handle_subtitles(list_item)
             if self.url.startswith(("http://", "https://", "file://")):
                 list_item.setPath(self.url)
-            if self.data.get("direct_playback_handoff"):
-                # The original plugin resolution has already completed. Start
-                # the queued external-plugin URL explicitly instead of trying
-                # to resolve a stale addon handle.
-                kodilog("[PLAYER] play_video: calling Player.play for explicit playback handoff")
-                self.play(self.url, list_item)
-            else:
-                # Normal plugin entry point: answer Kodi's pending resolution.
-                # Calling Player.play() here as well would open the stream twice.
-                setResolvedUrl(ADDON_HANDLE, True, list_item)
-                kodilog("[PLAYER] play_video: calling setResolvedUrl only")
+            timing.mark("handoff_begin")
+            with timing.stage("kodi_handoff"):
+                if self.data.get("direct_playback_handoff"):
+                    # Internal PlayNext handoff has no pending plugin request.
+                    kodilog(
+                        "[PLAYER] play_video: calling Player.play for explicit playback handoff"
+                    )
+                    self.play(self.url, list_item)
+                else:
+                    # Answer the plugin request once; do not also call Player.play().
+                    setResolvedUrl(get_addon_handle(), True, list_item)
+                    kodilog("[PLAYER] play_video: calling setResolvedUrl only")
             self.monitor()
+            timing.finish("not_started")
             kodilog("[PLAYER] play_video: monitor() returned")
         except Exception as e:
+            timing.finish("error")
             kodilog(f"Error during play_video: {e}")
             self.run_error(e)
 
@@ -412,10 +453,15 @@ class JacktookPLayer(xbmc.Player):
         kodilog("[PLAYER] Kodi reported playback error while resolving")
 
     def monitor(self):
+        timing = getattr(self, "_startup_timing", None)
         ensure_dialog_closed = False
+        plugin_start_wait_ms = 0
+        start_failure_notified = False
         kodilog("[PLAYER] monitor() entered")
 
         try:
+            if timing is not None:
+                timing.mark("kodi_wait_begin")
             while not self.isPlayingVideo():
                 elementum_failure_property = (
                     f"{ELEMENTUM_RESOLUTION_STATUS_PREFIX}"
@@ -442,20 +488,47 @@ class JacktookPLayer(xbmc.Player):
                     return
                 if get_visibility("Window.IsTopMost(okdialog)"):
                     execute_builtin("SendClick(okdialog, 11)")
+                    if self._is_queued_plugin_url():
+                        self.notify_playback_never_started()
                     return
-                sleep(100)
+                plugin_start_wait_ms += PLUGIN_START_POLL_INTERVAL_MS
+                if not start_failure_notified and self._plugin_start_failure_detected(
+                    plugin_start_wait_ms
+                ):
+                    start_failure_notified = True
+                    kodilog(
+                        f"[PLAYER] playback did not start within "
+                        f"{PLUGIN_START_FAILURE_TIMEOUT_MS}ms and no resolution is in progress",
+                        level=xbmc.LOGWARNING,
+                    )
+                    self.notify_playback_never_started()
+                sleep(PLUGIN_START_POLL_INTERVAL_MS)
             kodilog("[PLAYER] monitor: video started playing, entering main loop")
+            if timing is not None:
+                timing.mark("kodi_playing")
+                timing.finish("playing")
 
             # Once playing, initialize streams and subtitles
             self.select_audio_stream()
             self.handle_subtitle_selection()
             self.handle_playback_start()
 
+            if self.pause_overlay_enabled:
+                size_thread = Thread(target=self._resolve_media_size)
+                size_thread.daemon = True
+                size_thread.start()
+
             # Fetch IntroDB segments in background if enabled
             if self.skip_intro_enabled and self.data.get("mode") == "tv":
                 introdb_thread = Thread(target=self.fetch_introdb_segments)
                 introdb_thread.daemon = True
                 introdb_thread.start()
+            else:
+                kodilog(
+                    "Skip intro: background fetch not started "
+                    f"(enabled={self.skip_intro_enabled}, mode={self.data.get('mode')})",
+                    level=xbmc.LOGINFO,
+                )
 
             # Fetch stinger info in background if enabled
             if get_setting("stinger_notifications_enabled") and self.data.get("mode") == "movies":
@@ -471,6 +544,7 @@ class JacktookPLayer(xbmc.Player):
                     return
                 self.update_playback_progress()
                 self.handle_trakt_pause_resume()
+                self.update_pause_overlay()
                 self.check_autoscrape_threshold()
 
                 if not ensure_dialog_closed:
@@ -493,6 +567,9 @@ class JacktookPLayer(xbmc.Player):
         except Exception:
             self.kill_dialog()
         finally:
+            self.pause_overlay.hide()
+            if timing is not None:
+                timing.finish("not_started")
             if self._owns_playback_session():
                 kodilog("[PLAYER] monitor: owner cleanup for playback session")
                 self.clear_playback_properties()
@@ -591,6 +668,33 @@ class JacktookPLayer(xbmc.Player):
                         self.setAudioStream(audio_streams.index(stream_lang))
                         break
 
+    def _is_queued_plugin_url(self) -> bool:
+        return str(self.url or "").startswith("plugin://")
+
+    def _plugin_start_failure_detected(self, wait_ms: int) -> bool:
+        """Return True when a queued plugin:// URL has silently failed to start."""
+        if not self._is_queued_plugin_url():
+            return False
+        if wait_ms < PLUGIN_START_FAILURE_TIMEOUT_MS:
+            return False
+        # The client declares it is working: trust it for as long as it says so.
+        if any(get_visibility(condition) for condition in PLUGIN_START_DIALOG_CONDITIONS):
+            return False
+        # Kodi is really buffering, which is progress rather than a stuck open.
+        if get_visibility("Player.Caching"):
+            return False
+        # HasMedia alone is ambiguous: give Kodi a bounded window to start decoding.
+        media_within_grace = get_visibility("Player.HasMedia") and wait_ms < (
+            PLUGIN_START_FAILURE_TIMEOUT_MS + PLUGIN_START_MEDIA_GRACE_MS
+        )
+        return not media_within_grace
+
+    def notify_playback_never_started(self):
+        try:
+            notification(translation(91059), time=5000)
+        except Exception as e:
+            kodilog(f"Error notifying playback start failure: {e}")
+
     def handle_playback_failure(self):
         if self.on_error:
             # ResolverWindow owns its UI lifecycle. Let its error callback close
@@ -607,10 +711,38 @@ class JacktookPLayer(xbmc.Player):
             ):
                 self._apply_simkl_resume()
                 self._apply_trakt_resume()
+                self._apply_nuvio_resume()
                 if self.on_started:
                     self.on_started()
         except Exception as e:
             kodilog(f"Error in handle_playback_start: {e}")
+
+    def _resolve_media_size(self):
+        try:
+            size = get_file_size(self.getPlayingFile())
+        except Exception as e:
+            kodilog(f"Pause overlay: could not get playing file: {e}")
+            size = 0
+        if not size:
+            # Stremio sources carry the exact file size; a torrent size only matches
+            # the played file when the torrent isn't a pack.
+            size = self.data.get("size") or (
+                0 if self.data.get("is_pack") else self.data.get("source_size")
+            )
+        self.media_size = size or 0
+        kodilog(f"Pause overlay: media size={self.media_size}")
+
+    def update_pause_overlay(self):
+        if not self.pause_overlay_enabled:
+            return
+        if not get_visibility("Player.Paused"):
+            self.pause_overlay.hide()
+            return
+        if not self.pause_overlay.visible:
+            video, audio = get_current_streams()
+            self.pause_overlay.show(
+                *build_overlay_lines(self.media_size, self.total_time, video, audio)
+            )
 
     def update_playback_progress(self):
         try:
@@ -651,6 +783,54 @@ class JacktookPLayer(xbmc.Player):
         except Exception as e:
             kodilog(f"Error in check_autoscrape_threshold: {e}")
 
+    def _skip_segment_types(self):
+        segment_types = ["recap", "intro"]
+        if self.skip_credits_enabled:
+            segment_types.append("outro")
+        return segment_types
+
+    def _skip_segment_window_active(self):
+        """True while playback sits inside a skip segment window.
+
+        With manual skip (auto off) the skip dialog owns the screen for the
+        whole window, so end-of-episode dialogs must defer to it. All skip
+        state is read defensively: players built outside ``set_constants``
+        (tests, alternative constructors) never had skip state.
+        """
+        if getattr(self, "skip_intro_auto", True) or not getattr(self, "skip_intro_segments", None):
+            return False
+        handled = getattr(self, "skip_intro_handled", None) or {}
+        segments = self.skip_intro_segments
+
+        current_ms = int((getattr(self, "current_time", 0) or 0) * 1000)
+        if not current_ms:
+            return False
+
+        segment_types = ["recap", "intro"]
+        if getattr(self, "skip_credits_enabled", False):
+            segment_types.append("outro")
+
+        for segment_type in segment_types:
+            if handled.get(segment_type):
+                continue
+
+            segment = segments.get(segment_type)
+            if not segment:
+                continue
+
+            start_ms = segment.get("start_ms") or 0
+            end_ms = segment.get("end_ms")
+            if end_ms is None:
+                total_time = getattr(self, "total_time", 0) or 0
+                if total_time <= 0:
+                    continue
+                end_ms = int(total_time * 1000)
+
+            if start_ms <= current_ms <= end_ms:
+                return True
+
+        return False
+
     def check_next_dialog(self):
         try:
             # Only show PlayNext for TV series, never for movies
@@ -667,6 +847,11 @@ class JacktookPLayer(xbmc.Player):
                 else:
                     return
             if self.current_time < (self.total_time * 0.5):
+                return
+            if self._skip_segment_window_active():
+                # The skip dialog owns the screen while its window is active;
+                # PlayNext fires once the window resolves (skip clicked,
+                # auto-closed or passed).
                 return
 
             use_percentage = get_setting("playnext_use_percentage", False)
@@ -1048,6 +1233,7 @@ class JacktookPLayer(xbmc.Player):
     def handle_playback_stop(self):
         kodilog("[PLAYER] handle_playback_stop entered")
         self._sync_yamtrack_watched()
+        self._queue_nuvio_progress_sync()
         if self._is_trakt_scrobble_enabled():
             try:
                 TraktAPI().scrobble.trakt_stop_scrobble(self.data)
@@ -1067,6 +1253,45 @@ class JacktookPLayer(xbmc.Player):
         close_busy_dialog()
         clear_property("jacktook_next_dialog_action")
         kodilog("[PLAYER] handle_playback_stop completed")
+
+    def _queue_nuvio_progress_sync(self):
+        try:
+            if not is_nuvio_progress_sync_enabled():
+                return
+            data = dict(self.data)
+            data["ids"] = dict(self.data.get("ids") or {})
+            data["tv_data"] = dict(self.data.get("tv_data") or {})
+            thread = Thread(target=self._send_nuvio_progress, args=(data,))
+            thread.daemon = True
+            thread.start()
+        except Exception as error:
+            kodilog(
+                f"[NUVIO] playback sync queue failed; continuing playback ({type(error).__name__})"
+            )
+
+    @staticmethod
+    def _send_nuvio_progress(data):
+        try:
+            NuvioClient().push_watch_progress(data)
+        except Exception as error:
+            kodilog(f"[NUVIO] playback sync failed; continuing playback ({type(error).__name__})")
+
+    def _apply_nuvio_resume(self):
+        if getattr(self, "_nuvio_resume_applied", False):
+            return
+        try:
+            progress = float(self.data.get("nuvio_resume_percent"))
+            total_time = float(self.getTotalTime())
+        except (TypeError, ValueError):
+            return
+        if progress <= 0 or progress >= 95 or total_time <= 0:
+            return
+        try:
+            self.seekTime(total_time * progress / 100)
+            self.playback_started_properly = True
+            self._nuvio_resume_applied = True
+        except Exception as error:
+            kodilog(f"[NUVIO] resume seek failed; continuing playback ({type(error).__name__})")
 
     def _apply_simkl_resume(self):
         if getattr(self, "_simkl_resume_applied", False):
@@ -1252,8 +1477,14 @@ class JacktookPLayer(xbmc.Player):
         # Skip intro state
         self.skip_intro_enabled = get_setting("skip_intro_enabled")
         self.skip_intro_auto = get_setting("skip_intro_auto")
+        self.skip_credits_enabled = get_setting("skip_credits_enabled")
         self.skip_intro_segments = None
-        self.skip_intro_handled = {"intro": False, "recap": False}
+        self.skip_intro_handled = {"intro": False, "recap": False, "outro": False}
+
+        # Pause bitrate overlay state
+        self.pause_overlay_enabled = get_setting("pause_bitrate_overlay", True)
+        self.pause_overlay = PauseInfoOverlay()
+        self.media_size = 0
 
         # Stinger notification state
         self.stinger_notified = False
@@ -1263,22 +1494,83 @@ class JacktookPLayer(xbmc.Player):
     def fetch_introdb_segments(self):
         """Fetch segment data from IntroDB in a background thread."""
         try:
-            ids = self.data.get("ids", {})
+            ids = self.data.get("ids", {}) or {}
             tv_data = self.data.get("tv_data", {})
-            imdb_id = ids.get("imdb_id")
             season = tv_data.get("season")
             episode = tv_data.get("episode")
 
-            if not imdb_id or not season or not episode:
-                kodilog("Skip intro: Missing IMDb ID, season, or episode")
+            if not any(ids.get(key) for key in ("tmdb_id", "tvdb_id", "imdb_id")):
+                kodilog("Skip intro: Missing media IDs for IntroDB lookup", level=xbmc.LOGINFO)
+                return
+            if not season or not episode:
+                kodilog("Skip intro: Missing season or episode", level=xbmc.LOGINFO)
                 return
 
             from lib.clients.introdb import get_segments
 
-            self.skip_intro_segments = get_segments(imdb_id, season, episode)
-            kodilog(f"IntroDB segments: {self.skip_intro_segments}")
+            self.skip_intro_segments = get_segments(ids, season, episode)
+            kodilog(f"IntroDB segments: {self.skip_intro_segments}", level=xbmc.LOGINFO)
+            self._merge_aniskip_segments(ids, season, episode)
         except Exception as e:
             kodilog(f"Error fetching IntroDB segments: {e}")
+
+    def _merge_aniskip_segments(self, ids, season, episode):
+        """Fetch and merge AniSkip intervals into the segments of an anime playback.
+
+        The anime signal is carried in the playback data by the search entry, so
+        non-anime playbacks never resolve an anime route. AniSkip needs the real
+        episode runtime in seconds (its API filters intervals by proximity to
+        it), so the fetch waits bounded for the player duration; without it the
+        IntroDB segments stand. Every step is best-effort: a failure keeps the
+        IntroDB result untouched and never touches playback.
+        """
+        try:
+            from lib.utils.general.utils import truthy_param
+
+            if not truthy_param(self.data.get("anime")):
+                return
+
+            from lib.anime.stream_target import resolve_anime_route
+
+            route = resolve_anime_route(ids, season, episode)
+            mal_id = getattr(route, "mal_id", None)
+            absolute = getattr(route, "absolute", None)
+            try:
+                mal_number = int(mal_id)
+                absolute_episode = int(absolute)
+            except (TypeError, ValueError):
+                mal_number, absolute_episode = 0, 0
+            if mal_number <= 0 or absolute_episode <= 0:
+                kodilog(
+                    "AniSkip: no usable anime route, keeping IntroDB segments",
+                    level=xbmc.LOGINFO,
+                )
+                return
+
+            total_time = 0.0
+            for _ in range(20):
+                total_time = getattr(self, "total_time", 0) or 0
+                if total_time > 0:
+                    break
+                time.sleep(1)
+            if total_time <= 0:
+                kodilog(
+                    "AniSkip: duration never known, keeping IntroDB segments",
+                    level=xbmc.LOGINFO,
+                )
+                return
+
+            from lib.anime.providers.aniskip import get_skip_times, merge_skip_segments
+
+            aniskip_segments = get_skip_times(mal_number, absolute_episode, int(total_time))
+            if not aniskip_segments:
+                return
+
+            merged = merge_skip_segments(self.skip_intro_segments, aniskip_segments)
+            self.skip_intro_segments = merged
+            kodilog(f"AniSkip merged segments: {sorted(merged)}", level=xbmc.LOGINFO)
+        except Exception as e:
+            kodilog(f"AniSkip merge failed: {e}")
 
     def check_skip_intro(self):
         try:
@@ -1289,7 +1581,9 @@ class JacktookPLayer(xbmc.Player):
 
             current_ms = int(self.current_time * 1000)
 
-            for segment_type in ("recap", "intro"):
+            segment_types = self._skip_segment_types()
+
+            for segment_type in segment_types:
                 if self.skip_intro_handled.get(segment_type):
                     continue
 
@@ -1297,26 +1591,54 @@ class JacktookPLayer(xbmc.Player):
                 if not segment:
                     continue
 
-                start_ms = segment.get("start_ms", 0)
-                end_ms = segment.get("end_ms", 0)
-                end_sec = segment.get("end_sec", end_ms / 1000)
+                start_ms = segment.get("start_ms") or 0
+                end_ms = segment.get("end_ms")
+
+                # v3 open boundary: a null end_ms means "until the end of the
+                # video"; resolve it against the runtime duration.
+                if end_ms is None:
+                    total_time = getattr(self, "total_time", 0) or 0
+                    if total_time <= 0:
+                        # Duration not known yet; retry on the next cycle.
+                        continue
+                    end_ms = int(total_time * 1000)
+
+                end_sec = end_ms / 1000.0
 
                 if start_ms <= current_ms <= end_ms:
                     self.skip_intro_handled[segment_type] = True
 
                     if self.skip_intro_auto:
+                        kodilog(
+                            f"Skip intro: auto-skipping {segment_type} at "
+                            f"{current_ms / 1000:.1f}s "
+                            f"(segment {start_ms / 1000:.1f}-{end_ms / 1000:.1f}s)",
+                            level=xbmc.LOGINFO,
+                        )
                         self.seekTime(end_sec)
                     else:
-                        label = "Skip Intro" if segment_type == "intro" else "Skip Recap"
+                        kodilog(
+                            f"Skip intro: showing {segment_type} skip dialog at "
+                            f"{current_ms / 1000:.1f}s "
+                            f"(segment {start_ms / 1000:.1f}-{end_ms / 1000:.1f}s)",
+                            level=xbmc.LOGINFO,
+                        )
+                        label = translation(SKIP_SEGMENT_LABEL_IDS.get(segment_type, 90160))
+                        resolved_segment = dict(segment)
+                        resolved_segment["end_ms"] = end_ms
+                        resolved_segment["end_sec"] = end_sec
                         xbmc.executebuiltin(
                             action_url_run(
                                 name="run_skip_intro_dialog",
-                                segment_data=json_dumps(segment),
+                                segment_data=json_dumps(resolved_segment),
                                 skip_label=label,
                             )
                         )
-                elif current_ms > end_ms:
-                    self.skip_intro_handled[segment_type] = True
+                # Deliberate: no "window already passed" lock. A playback that
+                # resumes past a segment must be able to re-arm its button
+                # when the user seeks back into the window; interactions that
+                # consume the window (skip, dismiss, auto-seek) already mark
+                # it handled above.
         except Exception as e:
             kodilog(f"Error in check_skip_intro: {e}")
 
@@ -1511,7 +1833,7 @@ class JacktookPLayer(xbmc.Player):
         kodilog("[PLAYER] cancel_playback called")
         self._cleanup_playback_session()
         try:
-            setResolvedUrl(ADDON_HANDLE, False, ListItem(offscreen=True))
+            setResolvedUrl(get_addon_handle(), False, ListItem(offscreen=True))
         except Exception as e:
             kodilog(
                 f"setResolvedUrl failed in cancel_playback (expected when using direct play): {e}"

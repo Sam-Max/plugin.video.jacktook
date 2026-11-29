@@ -6,14 +6,16 @@ import xbmc
 import xbmcaddon
 import xbmcvfs
 
+from lib.api.nuvio_store import setup_nuvio_database
 from lib.api.trakt.base_cache import setup_databases
-from lib.services.migrations import run_migrations
+from lib.services.nuvio_sync import NuvioSyncService
 from lib.services.preloader import StartupPreloader
 from lib.services.simkl_sync import SimklSyncService
 from lib.services.trakt_sync import TraktSyncService
 from lib.updater import updates_check_addon
 from lib.utils.kodi.settings import update_delay
 from lib.utils.kodi.utils import (
+    ADDON_VERSION,
     clear_cached_settings,
     clear_property,
     dialog_ok,
@@ -22,6 +24,7 @@ from lib.utils.kodi.utils import (
     get_setting,
     kodilog,
     set_property_no_fallback,
+    set_setting,
     translatePath,
     translation,
 )
@@ -43,6 +46,7 @@ class CheckKodiVersion:
 class DatabaseSetup:
     def run(self):
         setup_databases()
+        setup_nuvio_database()
 
 
 class UpdateCheck:
@@ -212,16 +216,20 @@ class DebridExpirationCheck:
 
 class JacktookMOnitor(xbmc.Monitor):
     def __init__(self):
-        xbmc.Monitor.__init__(self)
+        # super() resolves through this class's MRO (base captured at import)
+        # instead of re-reading the xbmc module attribute at call time; on
+        # Kodi 22 beta that attribute was observed corrupted at runtime.
+        super().__init__()
         self.startServices()
 
     def startServices(self):
+        set_setting("addon_version", ADDON_VERSION)
         CheckKodiVersion().run()
         DatabaseSetup().run()
-        run_migrations()
         Thread(target=UpdateCheck().run).start()
         Thread(target=TraktSyncService().run).start()
         Thread(target=SimklSyncService().run).start()
+        Thread(target=NuvioSyncService().run).start()
         Thread(target=DebridExpirationCheck().run).start()
         StartupPreloader().run()
         DownloaderSetup().run()

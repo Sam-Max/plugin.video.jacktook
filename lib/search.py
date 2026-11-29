@@ -1,11 +1,20 @@
 import hashlib
 import json
+import re
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from typing import Any, List, Mapping, Optional
 
 import xbmc
 from xbmcgui import Dialog
 
+from lib.anime.stream_target import pick_kitsu_target, resolve_anime_route
+from lib.clients.nuvio.constants import NUVIO_ADDONS_KEY
+from lib.clients.nuvio.helpers import (
+    get_selected_stream_addon_records,
+)
+from lib.clients.nuvio.helpers import (
+    get_selected_stream_addons as get_selected_nuvio_stream_addons,
+)
 from lib.clients.stremio.addon_client import StremioAddonClient
 from lib.clients.stremio.constants import STREMIO_ADDON_ALIASES_KEY, STREMIO_ADDONS_KEY
 from lib.clients.stremio.helpers import (
@@ -29,6 +38,7 @@ from lib.gui.search_status_window import SearchStatusWindow, SearchTaskManager
 from lib.player import JacktookPLayer
 from lib.utils.clients.utils import get_client, update_dialog
 from lib.utils.debrid.debrid_utils import check_debrid_cached, is_supported_debrid_type
+from lib.utils.general.processors import Quality
 from lib.utils.general.utils import (
     DialogListener,
     Indexer,
@@ -38,16 +48,19 @@ from lib.utils.general.utils import (
     build_media_metadata,
     cache_results,
     clean_auto_play_undesired,
+    filter_by_auto_play_quality,
     get_cached_results,
     info_hash_to_magnet,
+    normalize_cached_results,
     normalize_tv_data,
     post_process,
     pre_process,
     safe_json_loads,
     set_content_type,
     set_watched_title,
+    truthy_param,
 )
-from lib.utils.kodi.settings import auto_play_enabled, get_setting
+from lib.utils.kodi.settings import auto_play_enabled, get_setting, is_cache_enabled
 from lib.utils.kodi.utils import (
     ADDON_PATH,
     cancel_playback,
@@ -96,6 +109,7 @@ def _build_search_cache_scope(scoped_addon_url: str = "") -> str:
         "jackgram": bool(get_setting("jackgram_enabled")),
         "external_scraper": bool(get_setting("external_scraper_enabled")),
         "stremio": bool(get_setting("stremio_enabled")),
+        "nuvio": bool(get_setting("nuvio_enabled")),
         "rd": bool(get_setting("real_debrid_enabled")),
         "ad": bool(get_setting("alldebrid_enabled")),
         "tb": bool(get_setting("torbox_enabled")),
@@ -105,12 +119,14 @@ def _build_search_cache_scope(scoped_addon_url: str = "") -> str:
         "ed": bool(get_setting("easydebrid_enabled")),
     }
     selected_stream_addons = str(cache.get(STREMIO_ADDONS_KEY) or "")
+    selected_nuvio_addons = str(cache.get(NUVIO_ADDONS_KEY) or "")
     stremio_addon_aliases = json.dumps(cache.get(STREMIO_ADDON_ALIASES_KEY) or {}, sort_keys=True)
     source_manager_selection = str(cache.get("source_manager_selection") or "")
     external_scraper_module = str(get_setting("external_scraper_module") or "")
-    raw_scope = "{}|{}|{}|{}|{}|{}".format(
+    raw_scope = "{}|{}|{}|{}|{}|{}|{}".format(
         "|".join([f"{key}:{int(value)}" for key, value in sorted(flags.items())]),
         selected_stream_addons,
+        selected_nuvio_addons,
         stremio_addon_aliases,
         source_manager_selection,
         external_scraper_module,
@@ -161,16 +177,16 @@ def _get_source_manager_selection() -> Optional[set]:
     return set(parsed) if parsed is not None else None
 
 
-def _is_source_enabled(indexer_key, stremio_addon_key=None):
+def _is_source_enabled(indexer_key, stremio_addon_key=None, addon_origin="Stremio"):
     selected = _get_source_manager_selection()
 
     # Missing or corrupt cache → everything is enabled (no whitelist restriction)
     if selected is None:
         return True
 
-    # Stremio addons are keyed with a "Stremio:" prefix
+    # Compatible stream addons are keyed by their independent account origin.
     if stremio_addon_key:
-        return f"Stremio:{stremio_addon_key}" in selected
+        return f"{addon_origin}:{stremio_addon_key}" in selected
 
     # External scraper uses its configured module name as the cache key.
     # The fallback literal "External Scraper" supports older caches.
@@ -182,6 +198,19 @@ def _is_source_enabled(indexer_key, stremio_addon_key=None):
 
     # Managed builtin sources are enabled only when explicitly selected.
     return str(indexer_key) in selected
+
+
+def _is_enabled(setting_id):
+    value = get_setting(setting_id)
+    return value is True or str(value).lower() == "true"
+
+
+def _get_selected_nuvio_stream_addons_safe():
+    try:
+        return get_selected_nuvio_stream_addons()
+    except Exception as error:
+        kodilog(f"Unable to load selected Nuvio addons ({type(error).__name__})")
+        return []
 
 
 def _clean_title_candidate(value) -> str:
@@ -275,6 +304,7 @@ def _build_title_fallback_queries(
     variant: str = SearchVariant.DEFAULT,
     year: Optional[int] = None,
     title_language_mode: Optional[str] = None,
+    anime_target=None,
 ) -> List[str]:
     variant = _normalize_search_variant(variant)
     title_language_mode = _normalize_title_language_mode(
@@ -296,12 +326,25 @@ def _build_title_fallback_queries(
     if localized_candidate:
         candidates.append(localized_candidate)
 
+    anime_aliases: List[str] = []
+    if anime_target is not None:
+        # Anime identity titles (AniList/Simkl) are appended last: release
+        # groups index under the romaji or the official English title, which
+        # the TMDB candidates may not carry. A resolved route means the
+        # identity record is already cached, so this costs no extra call.
+        try:
+            from lib.anime.stream_target import resolve_title_aliases
+
+            anime_aliases = resolve_title_aliases(ids)
+        except Exception as e:
+            kodilog(f"Failed to resolve anime title aliases: {e}")
+
     if not ids:
-        return _unique_title_candidates(candidates)
+        return _unique_title_candidates(candidates + anime_aliases)
 
     tmdb_id = ids.get("tmdb_id")
     if not tmdb_id or mode not in ("movies", "tv"):
-        return _unique_title_candidates(candidates)
+        return _unique_title_candidates(candidates + anime_aliases)
 
     try:
         from lib.clients.tmdb.utils.utils import get_tmdb_media_details
@@ -312,7 +355,7 @@ def _build_title_fallback_queries(
         details = None
 
     if not details:
-        return _unique_title_candidates(candidates)
+        return _unique_title_candidates(candidates + anime_aliases)
 
     english_title = _extract_english_tmdb_title(details, mode)
     original_title = getattr(details, "original_title", "") or getattr(details, "original_name", "")
@@ -352,6 +395,7 @@ def _build_title_fallback_queries(
         elif cleaned_query:
             candidates.append(cleaned_query)
 
+    candidates.extend(anime_aliases)
     return _unique_title_candidates(candidates)
 
 
@@ -365,6 +409,7 @@ def _perform_search_with_title_fallback(
     variant: str = SearchVariant.DEFAULT,
     year: Optional[int] = None,
     title_language_mode: str = TITLE_LANGUAGE_LOCALIZED_FIRST,
+    anime_target=None,
     **kwargs,
 ):
     variant = _normalize_search_variant(variant)
@@ -376,6 +421,7 @@ def _perform_search_with_title_fallback(
         variant,
         year,
         title_language_mode=title_language_mode,
+        anime_target=anime_target,
     )
 
     for attempt, candidate in enumerate(queries, start=1):
@@ -536,10 +582,19 @@ def _resolve_cached_source(source: Any, params: Mapping[str, Any]):
         )
 
     legacy_source = source if isinstance(source, Mapping) else payload_from_torrent(source)
-    return resolve_playback_url(legacy_source)
+    resolved = resolve_playback_url(legacy_source)
+    if resolved is None:
+        from lib.utils.player.utils import resolve_failure_reason
+
+        kodilog(f"resolve_cached_source_failed reason={resolve_failure_reason(legacy_source)}")
+    return resolved
 
 
 def _handle_super_quick_play(params: dict) -> bool:
+    if params.get("force_select"):
+        kodilog("Super quick play: force_select requested, skipping cached shortcut")
+        return False
+
     if not get_setting("super_quick_play", False):
         kodilog("Super quick play disabled")
         return False
@@ -562,6 +617,24 @@ def _handle_super_quick_play(params: dict) -> bool:
         return False
 
     def play_cached_source() -> bool:
+        def play(data: dict) -> None:
+            for key in (
+                "simkl_session_id",
+                "simkl_resume_progress",
+                "trakt_playback_id",
+                "trakt_resume_progress",
+                "nuvio_resume_percent",
+            ):
+                if key in params:
+                    data[key] = params[key]
+            player = JacktookPLayer()
+            player.run(data=data)
+
+        cached_url = cached_torrent.get("url") if isinstance(cached_torrent, Mapping) else None
+        if isinstance(cached_url, str) and cached_url.startswith("plugin://"):
+            play(dict(cached_torrent))
+            return True
+
         try:
             playback_info = _resolve_cached_source(cached_torrent, params)
         except StremioPlaybackError as error:
@@ -579,17 +652,7 @@ def _handle_super_quick_play(params: dict) -> bool:
             notification(translation(90144))
             return True
 
-        for key in (
-            "simkl_session_id",
-            "simkl_resume_progress",
-            "trakt_playback_id",
-            "trakt_resume_progress",
-        ):
-            if key in params:
-                playback_info[key] = params[key]
-
-        player = JacktookPLayer()
-        player.run(data=playback_info)
+        play(playback_info)
         return True
 
     if get_setting("silent_resume", False):
@@ -606,6 +669,36 @@ def _handle_super_quick_play(params: dict) -> bool:
     return False
 
 
+def _enrich_bypassed_quality(results: List[TorrentStream]) -> None:
+    """Fill missing display quality without applying filters or provider sorting."""
+    quality_tokens = {
+        "480p": Quality.LOW,
+        "720p": Quality.MEDIUM,
+        "1080p": Quality.HIGH,
+        "2160": Quality.ULTRA,
+        "2160p": Quality.ULTRA,
+        "4k": Quality.ULTRA,
+    }
+    for result in results:
+        if result.quality not in ("", "N/A", Quality.UNKNOWN.value[1], None):
+            continue
+        metadata = _source_values(result.stremioMetadata)
+        candidates = [result.title] + [
+            metadata.get(field) for field in ("filename", "title", "description", "name")
+        ]
+        for text in candidates:
+            if not isinstance(text, str):
+                continue
+            match = re.search(
+                r"(?<![a-z0-9])(480p|720p|1080p|2160p?|4k)(?![a-z0-9])",
+                text,
+                re.IGNORECASE,
+            )
+            if match:
+                result.quality = quality_tokens[match.group().lower()].value[1]
+                break
+
+
 def _process_search_results(
     results,
     mode,
@@ -618,6 +711,7 @@ def _process_search_results(
     rescrape,
     suppress_debrid_dialog=False,
     suppress_busy_dialog=False,
+    absolute_episode=None,
 ):
     bypassed_streams = []
     other_results = results
@@ -635,6 +729,7 @@ def _process_search_results(
 
         bypassed_streams = [res for res in results if is_bypassed(res)]
         other_results = [res for res in results if not is_bypassed(res)]
+        _enrich_bypassed_quality(bypassed_streams)
 
     pre_results = []
     if other_results:
@@ -645,6 +740,7 @@ def _process_search_results(
             episode,
             season,
             skip_episode_filter=bool(scoped_addon_url),
+            absolute_episode=absolute_episode,
         )
 
     post_results = []
@@ -687,6 +783,7 @@ def run_search_entry(params: dict):
             "simkl_resume_progress",
             "trakt_playback_id",
             "trakt_resume_progress",
+            "nuvio_resume_percent",
         )
         if key in params
     }
@@ -720,10 +817,63 @@ def run_search_entry(params: dict):
     ep_name = tv_data.get("name", "")
     episode = tv_data.get("episode", 1)
     season = tv_data.get("season", 1)
+    air_date = tv_data.get("air_date")
+    season_name = tv_data.get("season_name", "")
 
     scoped_addon_url = params.get("scoped_addon_url", "")
     if jackgram_only and scoped_addon_url:
         scoped_addon_url = ""
+
+    # Dedicated anime marker, read once per search. It never travels inside "ids", which
+    # feeds cache keys, and a falsy marker does no provider work of any kind.
+    anime_target = None
+    absolute_episode = None
+    anime_marker = truthy_param(params.get("anime"))
+    kodilog(
+        f"[ANIME] search_entry marker={anime_marker} mode={mode} media_type={media_type} "
+        f"season={season} episode={episode}",
+        xbmc.LOGINFO,
+    )
+    if anime_marker:
+        try:
+            route = resolve_anime_route(ids, season, episode, air_date, season_name)
+            kodilog(
+                f"[ANIME] route resolved={route is not None} "
+                f"kitsu_id={getattr(route, 'kitsu_id', None)} "
+                f"absolute={getattr(route, 'absolute', None)} "
+                f"matched_by={getattr(route, 'matched_by', None)} "
+                f"anilist_id={getattr(route, 'anilist_id', None)} "
+                f"mal_id={getattr(route, 'mal_id', None)}",
+                xbmc.LOGINFO,
+            )
+            anime_target = pick_kitsu_target(route, season, episode)
+            absolute_episode = anime_target.episode if anime_target is not None else None
+            # Cour-local number: the one debrid packs that ignore the arc use.
+            if (
+                route is not None
+                and getattr(route, "matched_by", None) == "season_name"
+                and getattr(route, "absolute", None)
+            ):
+                tv_data["anime_episode"] = route.absolute
+            if anime_target is not None:
+                kodilog(
+                    f"[ANIME] target picked video_id={anime_target.video_id} "
+                    f"episode={anime_target.episode}",
+                    xbmc.LOGINFO,
+                )
+            else:
+                kodilog("[ANIME] target not_picked keeping existing id chain", xbmc.LOGINFO)
+        except Exception as error:
+            kodilog(f"[ANIME] route resolution failed: {error}", xbmc.LOGINFO)
+            anime_target, absolute_episode = None, None
+    else:
+        kodilog("[ANIME] route skipped marker_absent", xbmc.LOGINFO)
+    if anime_marker:
+        # Carry the anime signal into the playback data: both playback paths
+        # (auto play and source select) merge playback_context into the payload
+        # the player receives, letting the skip fetch resolve the anime route
+        # without any provider work for non-anime playbacks.
+        playback_resume = dict(playback_resume, anime=True)
     preferred_stremio_streams = safe_json_loads(params.get("preferred_stremio_streams") or "[]")
     preferred_results = _preferred_stremio_results(preferred_stremio_streams)
 
@@ -742,6 +892,7 @@ def run_search_entry(params: dict):
             title_language_mode=title_language_mode,
             year=year,
             jackgram_only=jackgram_only,
+            anime_target=anime_target,
         )
     except SearchCancelled as exc:
         kodilog("Search cancelled from detailed status window")
@@ -778,6 +929,7 @@ def run_search_entry(params: dict):
         media_type,
         rescrape,
         suppress_debrid_dialog=suppress_debrid_dialog,
+        absolute_episode=absolute_episode,
     )
 
     if not final_results:
@@ -790,21 +942,23 @@ def run_search_entry(params: dict):
     force_select = params.get("force_select", False)
     autoplay_context = params.get("autoplay_context")
 
-    if auto_play_enabled() and not force_select:
-        if (
-            not auto_play(
-                final_results,
-                ids,
-                tv_data,
-                mode,
-                preferred_group,
-                autoplay_context=autoplay_context,
-                playback_context=playback_resume,
-            )
-            and not skip_cancel
+    # Fixed: if Auto-Play is enabled but fails (most commonly because
+    # results exist but none match the preferred auto_play_quality), fall
+    # back to the manual source-select screen instead of just cancelling
+    # playback. The user still gets to pick a source manually rather than
+    # a bare "no sources" failure when sources did in fact exist.
+    autoplay_attempted = auto_play_enabled() and not force_select
+    if autoplay_attempted:
+        if auto_play(
+            final_results,
+            ids,
+            tv_data,
+            mode,
+            preferred_group,
+            autoplay_context=autoplay_context,
+            playback_context=playback_resume,
         ):
-            cancel_playback()
-        return
+            return
 
     if (
         not show_source_select(
@@ -818,6 +972,7 @@ def run_search_entry(params: dict):
             direct,
             autoplay_context=autoplay_context,
             playback_context=playback_resume,
+            rejection_already_notified=autoplay_attempted,
         )
         and not skip_cancel
     ):
@@ -827,10 +982,12 @@ def run_search_entry(params: dict):
 def _perform_search(indexer_key, dialog, *args, **kwargs):
     show_dialog = kwargs.pop("show_dialog", True)
     scoped_addon_url = kwargs.pop("scoped_addon_url", "")
+    addon_override = kwargs.pop("addon_override", None)
+    anime_target = kwargs.pop("anime_target", None)
 
     if indexer_key == Indexer.STREMIO:
         if scoped_addon_url:
-            addon = get_addon_by_base_url(scoped_addon_url)
+            addon = addon_override or get_addon_by_base_url(scoped_addon_url)
             stremio_addons = [addon] if addon else []
         else:
             stremio_addons = get_selected_stream_addons()[:MAX_STREMIO_ADDONS_PER_SEARCH]
@@ -847,37 +1004,75 @@ def _perform_search(indexer_key, dialog, *args, **kwargs):
                 update_dialog(addon.manifest.name, "Searching...", dialog)
 
             video_id = None
-            original_id = ids_dict.get("original_id")
             media_kind = "series" if args[1] == "tv" or args[2] == "tv" else "movie"
+            addon_args = rest_args
 
-            if original_id:
-                prefix = original_id.split(":")[0]
-                if addon.isSupported("stream", media_kind, prefix):
-                    video_id = original_id
+            def _chain_video_id(addon, media_kind):
+                """Return the id this addon would get without an anime target.
 
-            # Try IMDb ID for addons that declare tt: prefix
-            if (
-                not video_id
-                and ids_dict.get("imdb_id")
-                and addon.isSupported("stream", media_kind, "tt")
-            ):
-                video_id = ids_dict.get("imdb_id")
-
-            # Try TMDB ID for addons that declare tmdb: prefix
-            if (
-                not video_id
-                and ids_dict.get("tmdb_id")
-                and (
+                The original id when its prefix is supported, then IMDb, then
+                TMDB — the exact chain a not_picked route would have used.
+                """
+                original_id = ids_dict.get("original_id")
+                if original_id:
+                    prefix = original_id.split(":")[0]
+                    if addon.isSupported("stream", media_kind, prefix):
+                        return original_id
+                if ids_dict.get("imdb_id") and addon.isSupported("stream", media_kind, "tt"):
+                    return ids_dict.get("imdb_id")
+                if ids_dict.get("tmdb_id") and (
                     addon.isSupported("stream", media_kind, "tmdb:")
                     or addon.isSupported("stream", media_kind, "tmdb")
-                )
-            ):
-                video_id = f"tmdb:{ids_dict['tmdb_id']}"
+                ):
+                    return f"tmdb:{ids_dict['tmdb_id']}"
+                return None
 
+            video_id = _chain_video_id(addon, media_kind)
+
+            # A resolved anime route outranks every fallback below: the Kitsu id already
+            # carries the absolute episode number, so the addon receives that number in
+            # place of the season/episode pair. Addons without kitsu keep the chain below.
+            kitsu_supported = (
+                addon.isSupported("stream", media_kind, "kitsu")
+                if anime_target is not None
+                else False
+            )
+            if anime_target is not None:
+                kodilog(
+                    f"[ANIME] addon name={addon.manifest.name} kitsu_supported={kitsu_supported}",
+                    xbmc.LOGINFO,
+                )
+            kitsu_used = False
+            if anime_target is not None and kitsu_supported:
+                video_id = anime_target.video_id
+                addon_args = (rest_args[0], rest_args[1], rest_args[2], anime_target.episode)
+                kitsu_used = True
+
+            if anime_target is not None:
+                kodilog(
+                    f"[ANIME] request addon={addon.manifest.name} video_id={video_id} "
+                    f"args={addon_args}",
+                    xbmc.LOGINFO,
+                )
             if video_id:
                 try:
                     client = StremioAddonClient(addon)
-                    results.extend(client.search(video_id, *rest_args))
+                    addon_results = client.search(video_id, *addon_args)
+                    if not addon_results and kitsu_used:
+                        # The addon declares kitsu support but holds nothing for this id
+                        # (newer cour entries are often unmapped in its metadata sync).
+                        # Re-search the exact id chain a not_picked route would have
+                        # used, so an empty native route never costs the user the
+                        # results the old path still delivers.
+                        fallback_video_id = _chain_video_id(addon, media_kind)
+                        if fallback_video_id:
+                            kodilog(
+                                f"[ANIME] kitsu route empty on {addon.manifest.name}, "
+                                "falling back to the id chain",
+                                xbmc.LOGINFO,
+                            )
+                            addon_results = client.search(fallback_video_id, *rest_args)
+                    results.extend(addon_results)
                 except Exception as e:
                     kodilog(f"Error searching {addon.manifest.name}: {e}")
 
@@ -912,6 +1107,7 @@ def _submit_search_tasks(
     year: Optional[int] = None,
     title_aliases: Optional[List[str]] = None,
     jackgram_only: bool = False,
+    anime_target=None,
 ):
     def submit_performer(*args, **kwargs):
         if "show_dialog" not in kwargs:
@@ -924,6 +1120,10 @@ def _submit_search_tasks(
             kwargs["title_language_mode"] = title_language_mode
         if "year" not in kwargs:
             kwargs["year"] = year
+        # Only a resolved route is forwarded, so every non-anime search keeps the exact
+        # kwargs it submits today.
+        if anime_target is not None and "anime_target" not in kwargs:
+            kwargs["anime_target"] = anime_target
         return executor.submit(
             _perform_search,
             *args,
@@ -980,6 +1180,7 @@ def _submit_search_tasks(
                 variant=variant,
                 title_language_mode=title_language_mode,
                 year=year,
+                anime_target=anime_target,
             )
         if _is_source_enabled(Indexer.BURST):
             add_task_if_enabled(
@@ -1016,6 +1217,7 @@ def _submit_search_tasks(
                     variant=variant,
                     title_language_mode=title_language_mode,
                     year=year,
+                    anime_target=anime_target,
                 )
             )
         if _is_source_enabled(Indexer.JACKETT):
@@ -1036,6 +1238,7 @@ def _submit_search_tasks(
                 variant=variant,
                 title_language_mode=title_language_mode,
                 year=year,
+                anime_target=anime_target,
             )
         if _is_source_enabled(Indexer.JACKGRAM):
             add_task_if_enabled(
@@ -1092,6 +1295,24 @@ def _submit_search_tasks(
                             scoped_addon_url=addon.url(),
                         )
                     )
+        if _is_enabled("nuvio_enabled") and (
+            ids.get("imdb_id") or ids.get("original_id") or ids.get("tmdb_id")
+        ):
+            for addon in _get_selected_nuvio_stream_addons_safe()[:MAX_STREMIO_ADDONS_PER_SEARCH]:
+                if _is_source_enabled(Indexer.STREMIO, addon.key(), addon_origin="Nuvio"):
+                    tasks.append(
+                        submit_performer(
+                            Indexer.STREMIO,
+                            dialog,
+                            ids,
+                            mode,
+                            media_type,
+                            season,
+                            episode,
+                            scoped_addon_url=addon.url(),
+                            addon_override=addon,
+                        )
+                    )
 
 
 def _collect_search_results(tasks, listener, show_dialog) -> List[TorrentStream]:
@@ -1141,6 +1362,7 @@ def _submit_search_tasks_managed(
     year: Optional[int] = None,
     title_aliases: Optional[List[str]] = None,
     jackgram_only: bool = False,
+    anime_target=None,
 ):
     def submit_performer_managed(name, indexer_key, *args, **kwargs):
         kwargs["show_dialog"] = False
@@ -1152,6 +1374,10 @@ def _submit_search_tasks_managed(
             kwargs["title_language_mode"] = title_language_mode
         if "year" not in kwargs:
             kwargs["year"] = year
+        # Only a resolved route is forwarded, so every non-anime search keeps the exact
+        # kwargs it submits today.
+        if anime_target is not None and "anime_target" not in kwargs:
+            kwargs["anime_target"] = anime_target
         return manager.submit_task(
             name,
             indexer_key,
@@ -1217,6 +1443,7 @@ def _submit_search_tasks_managed(
                 variant=variant,
                 title_language_mode=title_language_mode,
                 year=year,
+                anime_target=anime_target,
             )
         if _is_source_enabled(Indexer.BURST):
             add_task_if_enabled_managed(
@@ -1253,6 +1480,7 @@ def _submit_search_tasks_managed(
                 variant=variant,
                 title_language_mode=title_language_mode,
                 year=year,
+                anime_target=anime_target,
             )
         if _is_source_enabled(Indexer.JACKETT):
             add_task_if_enabled_managed(
@@ -1271,6 +1499,7 @@ def _submit_search_tasks_managed(
                 variant=variant,
                 title_language_mode=title_language_mode,
                 year=year,
+                anime_target=anime_target,
             )
         if _is_source_enabled(Indexer.JACKGRAM):
             add_task_if_enabled_managed(
@@ -1330,6 +1559,24 @@ def _submit_search_tasks_managed(
                     episode,
                     scoped_addon_url=addon.url(),
                 )
+        if _is_enabled("nuvio_enabled") and (
+            ids.get("imdb_id") or ids.get("original_id") or ids.get("tmdb_id")
+        ):
+            nuvio_addons = _get_selected_nuvio_stream_addons_safe()[:MAX_STREMIO_ADDONS_PER_SEARCH]
+            for addon in nuvio_addons:
+                if _is_source_enabled(Indexer.STREMIO, addon.key(), addon_origin="Nuvio"):
+                    submit_performer_managed(
+                        f"Nuvio: {addon.manifest.name or addon.manifest.id}",
+                        Indexer.STREMIO,
+                        dialog,
+                        ids,
+                        mode,
+                        media_type,
+                        season,
+                        episode,
+                        scoped_addon_url=addon.url(),
+                        addon_override=addon,
+                    )
 
 
 def _check_search_caches(
@@ -1360,7 +1607,11 @@ def _check_search_caches(
 
     # Fallback: autoscrape cache (PlayNext background scrape) under
     # ``as_results:{id}_{season}_{episode}``.
-    if not allow_autoscrape_fallback or (mode != "tv" and media_type != "tv"):
+    if (
+        not allow_autoscrape_fallback
+        or not is_cache_enabled()
+        or (mode != "tv" and media_type != "tv")
+    ):
         return None
     id_value = (
         (ids or {}).get("original_id") or (ids or {}).get("imdb_id") or (ids or {}).get("tmdb_id")
@@ -1372,7 +1623,7 @@ def _check_search_caches(
     from lib.utils.player.utils import get_autoscrape_results_cache_key
 
     as_key = get_autoscrape_results_cache_key(id_value, season, episode)
-    as_results = _cache.get(as_key)
+    as_results = normalize_cached_results(_cache.get(as_key))
     if as_results is None:
         return None
 
@@ -1404,6 +1655,7 @@ def _run_detailed_search(
     year: Optional[int],
     title_aliases: List[str],
     jackgram_only: bool = False,
+    anime_target=None,
 ) -> List[TorrentStream]:
     """Search with SearchStatusWindow (``search_dialog_style=1``)."""
     if jackgram_only:
@@ -1428,6 +1680,7 @@ def _run_detailed_search(
             year=year,
             title_aliases=title_aliases,
             jackgram_only=jackgram_only,
+            anime_target=anime_target,
         )
 
         item_info = {"ids": ids, "mode": mode}
@@ -1474,6 +1727,7 @@ def _run_simple_search(
     year: Optional[int],
     title_aliases: List[str],
     jackgram_only: bool = False,
+    anime_target=None,
 ) -> List[TorrentStream]:
     """Search with a simple progress dialog (``search_dialog_style=0``)."""
     if jackgram_only:
@@ -1503,6 +1757,7 @@ def _run_simple_search(
                 year=year,
                 title_aliases=title_aliases,
                 jackgram_only=jackgram_only,
+                anime_target=anime_target,
             )
             total_results = _collect_search_results(tasks, listener, show_dialog)
 
@@ -1523,14 +1778,16 @@ def search_client(
     title_language_mode: str = TITLE_LANGUAGE_LOCALIZED_FIRST,
     year: Optional[int] = None,
     jackgram_only: bool = False,
+    anime_target=None,
 ) -> List[TorrentStream]:
     close_busy_dialog()
     reconcile_source_selection(
         cache_backend=cache,
         settings_getter=get_setting,
         stremio_addons_getter=get_selected_stream_addons,
+        nuvio_addons_getter=get_selected_stream_addon_records,
     )
-    if year is None:
+    if year is None and variant != SearchVariant.ORIGINAL_TITLE:
         year = _infer_tmdb_year(ids, mode)
 
     title_aliases = _build_title_fallback_queries(
@@ -1540,6 +1797,7 @@ def search_client(
         SearchVariant.DEFAULT,
         year,
         title_language_mode=title_language_mode,
+        anime_target=anime_target,
     )
     if jackgram_only and scoped_addon_url:
         scoped_addon_url = ""
@@ -1582,6 +1840,7 @@ def search_client(
                 year,
                 title_aliases,
                 jackgram_only=jackgram_only,
+                anime_target=anime_target,
             )
         except SearchCancelled:
             raise
@@ -1603,6 +1862,7 @@ def search_client(
                 year,
                 title_aliases,
                 jackgram_only=jackgram_only,
+                anime_target=anime_target,
             )
     else:
         total_results = _run_simple_search(
@@ -1621,6 +1881,7 @@ def search_client(
             year,
             title_aliases,
             jackgram_only=jackgram_only,
+            anime_target=anime_target,
         )
 
     cache_results(
@@ -1642,8 +1903,11 @@ def pre_process_results(
     episode: int,
     season: int,
     skip_episode_filter: bool = False,
+    absolute_episode: Optional[int] = None,
 ) -> List[TorrentStream]:
-    return pre_process(results, mode, ep_name, episode, season, skip_episode_filter)
+    return pre_process(
+        results, mode, ep_name, episode, season, skip_episode_filter, absolute_episode
+    )
 
 
 def process_results(
@@ -1684,6 +1948,7 @@ def show_source_select(
     direct: bool = False,
     autoplay_context: Optional[str] = None,
     playback_context: Optional[dict] = None,
+    rejection_already_notified: bool = False,
 ) -> bool:
     rejection_reasons = []
     results = _prepare_stremio_results(
@@ -1692,7 +1957,7 @@ def show_source_select(
         rejection_reasons=rejection_reasons,
     )
     if not results:
-        if rejection_reasons:
+        if rejection_reasons and not rejection_already_notified:
             notification(rejection_reasons[0])
         return False
 
@@ -1759,9 +2024,7 @@ def auto_play(
         return False
 
     preferred_quality = str(get_setting("auto_play_quality"))
-    quality_matches = [
-        r for r in filtered_results if preferred_quality.lower() in r.quality.lower()
-    ]
+    quality_matches = filter_by_auto_play_quality(filtered_results, preferred_quality)
 
     if not quality_matches:
         notification("No sources found with the preferred quality.")

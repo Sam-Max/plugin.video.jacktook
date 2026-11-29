@@ -26,6 +26,7 @@ from lib.utils.general.utils import (
     set_media_infoTag,
     set_pluging_category,
     translate_weekday,
+    truthy_param,
 )
 from lib.utils.kodi.utils import (
     ADDON_PATH,
@@ -34,6 +35,7 @@ from lib.utils.kodi.utils import (
     build_url,
     close_busy_dialog,
     end_of_directory,
+    get_setting,
     kodilog,
     make_list_item,
     notification,
@@ -253,9 +255,15 @@ class TmdbClient(BaseTmdbClient):
         set_content_type(mode)
 
         def handle_search():
-            return TmdbAnime().anime_search(
-                TmdbAnimeClient().handle_anime_search_query(page), submode, page
-            )
+            query = TmdbAnimeClient().handle_anime_search_query(page)
+            if not query:
+                end_of_directory(cache=False)
+                return None
+            data = TmdbAnime().anime_search(query, submode, page)
+            if not data:
+                end_of_directory(cache=False)
+                return None
+            return TmdbAnimeClient.filter_anime_search_results(data, submode)
 
         def handle_category():
             return TmdbAnimeClient().handle_anime_category_query(
@@ -593,6 +601,7 @@ class TmdbClient(BaseTmdbClient):
         tmdb_id = params.get("id", "")
         media_type = params.get("media_type", "")
         title = params.get("title", "") or params.get("name", "")
+        anime = truthy_param(params.get("anime"))
 
         # Adjust mode for anime
         if mode == "anime":
@@ -605,7 +614,7 @@ class TmdbClient(BaseTmdbClient):
         if mode == "movies" or (mode == "multi" and media_type == "movie"):
             TmdbClient._show_tmdb_movie(tmdb_obj, mode, title, tmdb_id)
         elif mode == "tv" or (mode == "multi" and media_type == "tv"):
-            TmdbClient._show_tmdb_shows(tmdb_obj, mode, title, tmdb_id, media_type)
+            TmdbClient._show_tmdb_shows(tmdb_obj, mode, title, tmdb_id, media_type, anime)
         else:
             notification(translation(90401))
 
@@ -620,35 +629,60 @@ class TmdbClient(BaseTmdbClient):
         run_search_entry({"query": title, "mode": mode, "ids": json.dumps(ids)})
 
     @staticmethod
-    def _show_tmdb_shows(tmdb_obj, mode, title, tmdb_id, media_type):
+    def _show_tmdb_shows(tmdb_obj, mode, title, tmdb_id, media_type, anime=False):
         mode = "tv" if mode == "multi" else mode
         ids = {"tmdb_id": tmdb_id}
         ids["imdb_id"] = tmdb_obj.get("external_ids", {}).get("imdb_id", "")
         tvdb_id = tmdb_obj.get("external_ids", {}).get("tvdb_id", "") or ""
         ids["tvdb_id"] = tvdb_id
-        number_of_seasons = tmdb_obj.get("number_of_seasons", 1) or 1
-        if number_of_seasons == 1:
+        # number_of_seasons excludes season 0 (specials), so the season list is
+        # the only route that can expose them. Decide from the real seasons.
+        seasons = tmdb_obj.get("seasons") or []
+        real_season_numbers = [
+            number
+            for number in (
+                TmdbClient._get_result_value(season, "season_number") for season in seasons
+            )
+            if number and number > 0
+        ]
+        has_specials = any(
+            TmdbClient._get_result_value(season, "season_number") == 0
+            and (TmdbClient._get_result_value(season, "episode_count", 0) or 0) > 0
+            for season in seasons
+        )
+
+        if real_season_numbers:
+            season_count = len(real_season_numbers)
+            single_season = real_season_numbers[0]
+        else:
+            season_count = tmdb_obj.get("number_of_seasons", 1) or 1
+            single_season = season_count
+            has_specials = False
+
+        show_specials = has_specials and bool(get_setting("include_tvshow_specials"))
+        if season_count == 1 and not show_specials:
             TmdbClient.show_episodes_details(
                 tv_name=title,
                 ids=ids,
                 mode=mode,
                 media_type=media_type,
-                season=number_of_seasons,
+                season=single_season,
+                anime=anime,
             )
         else:
-            TmdbClient.show_seasons_details(ids=ids, mode=mode, media_type=media_type)
+            TmdbClient.show_seasons_details(ids=ids, mode=mode, media_type=media_type, anime=anime)
 
     @staticmethod
-    def show_seasons_details(ids, mode, media_type):
+    def show_seasons_details(ids, mode, media_type, anime=False):
         set_content_type("season")
-        show_season_info(ids, mode, media_type)
+        show_season_info(ids, mode, media_type, anime)
         end_of_directory()
         _apply_tmdb_view("season")
 
     @staticmethod
-    def show_episodes_details(tv_name, ids, mode, media_type, season):
+    def show_episodes_details(tv_name, ids, mode, media_type, season, anime=False):
         set_content_type("episode")
-        show_episode_info(tv_name, season, ids, mode, media_type)
+        show_episode_info(tv_name, season, ids, mode, media_type, anime)
         end_of_directory()
         _apply_tmdb_view("episode")
 

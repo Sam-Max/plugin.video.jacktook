@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 from enum import Enum
-from typing import Dict, List
+from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import unquote
 from zipfile import ZipFile
 
@@ -20,6 +20,7 @@ from xbmcgui import Dialog, DialogProgressBG
 from xbmcplugin import addDirectoryItem, setContent, setPluginCategory
 
 from lib.api.fanart.fanart import get_fanart
+from lib.api.imdb.ratings import IMDB_ID_PROPERTY, IMDB_TMDB_REF_PROPERTY
 from lib.api.tmdbv3api.tmdb import TMDb
 from lib.api.trakt.lists_cache import lists_cache
 from lib.api.trakt.main_cache import main_cache
@@ -40,7 +41,6 @@ from lib.utils.debrid.qrcode_utils import make_qrcode
 from lib.utils.general.processors import PostProcessBuilder, PreProcessBuilder
 from lib.utils.kodi.settings import get_cache_expiration, is_cache_enabled
 from lib.utils.kodi.utils import (
-    ADDON_HANDLE,
     ADDON_PATH,
     EPISODES_TYPE,
     MOVIES_TYPE,
@@ -51,6 +51,7 @@ from lib.utils.kodi.utils import (
     container_refresh,
     copy2clip,
     dialog_text,
+    get_addon_handle,
     get_jacktorr_setting,
     get_setting,
     get_setting_fresh,
@@ -75,15 +76,37 @@ USER_AGENT_HEADER = {
 
 USER_AGENT_STRING = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"
 
+# TMDB documents still_sizes as w92/w185/w300/original only; undocumented widths
+# (e.g. w500) are website-internal, can stop working at any time, and only
+# "original" delivers real still quality.
 TMDB_IMAGE_SIZES = {
-    "low": {"poster": "w185", "thumb": "w185", "profile": "w185", "fanart": "w300"},
-    "medium": {"poster": "w342", "thumb": "w342", "profile": "w342", "fanart": "w780"},
-    "high": {"poster": "w780", "thumb": "w780", "profile": "w780", "fanart": "w1280"},
+    "low": {
+        "poster": "w185",
+        "thumb": "w185",
+        "profile": "w185",
+        "fanart": "w300",
+        "still": "w185",
+    },
+    "medium": {
+        "poster": "w342",
+        "thumb": "w342",
+        "profile": "w342",
+        "fanart": "w780",
+        "still": "w300",
+    },
+    "high": {
+        "poster": "w780",
+        "thumb": "w780",
+        "profile": "w780",
+        "fanart": "w1280",
+        "still": "original",
+    },
     "original": {
         "poster": "original",
         "thumb": "original",
         "profile": "original",
         "fanart": "original",
+        "still": "original",
     },
 }
 
@@ -414,6 +437,8 @@ def set_media_infoTag(list_item, data, fanart_data=None, mode="video", detailed=
     _set_media_type(info_tag, mode)
     _set_identification(info_tag, data)
     _set_artwork(list_item, data, fanart_data)
+    _set_rpdb_poster(list_item, data, mode)
+    _set_rating(list_item, info_tag, data, mode)
     _set_released_info(info_tag, data)
     _set_trakt_ui_state(list_item, info_tag, data, mode)
     _set_simkl_indicator_identity(list_item, data, mode)
@@ -472,6 +497,46 @@ def _set_artwork(list_item, data, fanart_data):
     set_listitem_artwork(list_item, data, fanart_data)
 
 
+def _set_rpdb_poster(list_item, data, mode):
+    # TMDB collections are rendered as "movies" too but carry a collection id and no title.
+    if mode == "movies" and not data.get("title"):
+        return
+    poster = get_rpdb_list_poster(data.get("id"), mode)
+    if poster:
+        list_item.setArt({"poster": poster})
+
+
+def _set_rating(list_item, info_tag, data, mode):
+    # With IMDb ratings on, the TMDB score is only the fallback: add_directory_items_batch
+    # replaces it with the IMDb rating (also shown in Label2) wherever IMDb has one.
+    imdb_enabled = get_setting("imdb_ratings_enabled")
+    if imdb_enabled:
+        _set_imdb_rating_identity(list_item, data, mode)
+    try:
+        rating = float(data.get("vote_average", data.get("rating", 0)) or 0)
+        votes = int(data.get("vote_count", data.get("votes", 0)) or 0)
+    except (TypeError, ValueError):
+        return
+    if rating <= 0:
+        return
+    info_tag.setRating(rating, votes, "tmdb", True)
+    if not imdb_enabled:
+        list_item.setLabel2(f"{rating:.1f}")
+
+
+def _set_imdb_rating_identity(list_item, data, mode):
+    media_type = {"movies": "movie", "tv": "tv"}.get(mode)
+    # TMDB collections are rendered as "movies" too but carry a collection id and no title.
+    if not media_type or (media_type == "movie" and not data.get("title")):
+        return
+    imdb_id = data.get("imdb_id") or ""
+    tmdb_id = data.get("id") or ""
+    if imdb_id:
+        list_item.setProperty(IMDB_ID_PROPERTY, str(imdb_id))
+    if tmdb_id:
+        list_item.setProperty(IMDB_TMDB_REF_PROPERTY, f"{media_type}:{tmdb_id}")
+
+
 def _set_released_info(info_tag, data):
     if "first_air_date" in data:
         first_air_date = data["first_air_date"]
@@ -493,11 +558,6 @@ def _set_released_info(info_tag, data):
 
 
 def _set_detailed_info(info_tag, data, mode):
-    # Rating
-    info_tag.setRating(
-        data.get("vote_average", data.get("rating", 0)),
-        votes=data.get("vote_count", data.get("votes", 0)),
-    )
     info_tag.setUserRating(int(float(data.get("popularity", 0))))
 
     # Classification
@@ -741,16 +801,16 @@ def set_listitem_artwork(list_item, data, fanart_data):
     image_sizes = TMDB_IMAGE_SIZES.get(tier, {})
     thumb_sources = [
         (data.get("poster_path"), image_sizes.get("thumb", "")),
-        (data.get("still_path"), image_sizes.get("thumb", "")),
+        (data.get("still_path"), image_sizes.get("still", "")),
     ]
     poster_sources = [
         (data.get("poster_path"), image_sizes.get("poster", "")),
-        (data.get("still_path"), image_sizes.get("poster", "")),
         (data.get("profile_path"), image_sizes.get("profile", "")),
+        (data.get("still_path"), image_sizes.get("still", "")),
     ]
     fanart_sources = [
         (data.get("backdrop_path"), image_sizes.get("fanart", "")),
-        (data.get("still_path"), image_sizes.get("fanart", "")),
+        (data.get("still_path"), image_sizes.get("still", "")),
     ]
 
     clear_logo = [(extract_tmdb_logo_url(data), "original")]
@@ -769,7 +829,7 @@ def set_listitem_artwork(list_item, data, fanart_data):
             "thumb": first_valid(thumb_sources),
             "poster": first_valid(poster_sources, "poster"),
             "fanart": first_valid(fanart_sources, "fanart"),
-            "icon": first_valid(poster_sources),
+            "icon": first_valid(poster_sources) or first_valid(thumb_sources),
             "banner": first_valid(fanart_sources, "banner"),
             "clearart": first_valid(fanart_sources, "clearart"),
             "clearlogo": first_valid(clear_logo, "clearlogo"),
@@ -791,7 +851,24 @@ def extract_tmdb_logo_url(data):
 
 
 def tmdb_url(path, size):
-    return f"http://image.tmdb.org/t/p/{size}{path}" if path else ""
+    return f"https://image.tmdb.org/t/p/{size}{path}" if path else ""
+
+
+RPDB_FREE_API_KEY = "t0-free-rpdb"
+RPDB_POSTER_KINDS = {"movies": "movie", "movie": "movie", "tv": "series", "tvshow": "series"}
+
+
+def get_rpdb_list_poster(tmdb_id, mode) -> str:
+    """RPDB poster URL with the IMDb rating drawn on it, or "" when it does not apply.
+
+    The image endpoint takes TMDB ids directly, so list views need no extra request,
+    and it works with RPDB's free key when no personal key is set.
+    """
+    kind = RPDB_POSTER_KINDS.get(mode)
+    if not tmdb_id or not kind or not get_setting("rpdb_enabled"):
+        return ""
+    api_key = get_setting("rpdb_api_key", "") or RPDB_FREE_API_KEY
+    return f"https://api.ratingposterdb.com/{api_key}/tmdb/poster-default/{kind}-{tmdb_id}.jpg"
 
 
 def get_rpdb_poster(imdb_id, api_key):
@@ -915,6 +992,9 @@ def build_media_metadata(ids, mode: str) -> dict:
 
 def set_watched_file(data):
     title = data.get("title", "")
+    if isinstance(title, str):
+        title = unquote(title)
+        data["title"] = title
     is_torrent = data.get("is_torrent", False)
     is_direct = data.get("type", "") == IndexerType.DIRECT
     is_stremio = data.get("type", "") == IndexerType.STREMIO_DEBRID
@@ -935,6 +1015,11 @@ def set_watched_file(data):
     data["timestamp"] = datetime.now().strftime("%a, %d %b %Y %I:%M %p")
 
     pickle_db.set_item(key="jt:lfh", subkey=title, value=data)
+
+
+def clear_continue_watching_history():
+    """Clear all Continue Watching entries from the shared database."""
+    pickle_db.set_key("jt:lfh", {})
 
 
 def set_watched_title(title, ids, mode, tg_data="", media_type="", library_data=None):
@@ -964,11 +1049,13 @@ def set_watched_title(title, ids, mode, tg_data="", media_type="", library_data=
 def add_to_library(data):
     title = data.get("title")
     if not title:
-        return
+        kodilog(f"Not adding to library: missing title in {data.get('ids')}")
+        return False
 
     pickle_db.set_item(key="jt:lib", subkey=title, value=data)
     cache.delete("library_view|tv")
     cache.delete("library_view|movies")
+    return True
 
 
 def remove_from_library(title):
@@ -1007,10 +1094,25 @@ def get_fanart_details(tvdb_id="", tmdb_id="", mode="tv"):
     return data or {}
 
 
+def normalize_cached_results(results):
+    """Normalize stale fields that older parsers stored as xmltodict dicts."""
+    # Older Jackett parsing cached <guid isPermaLink="false"> as an xmltodict dict,
+    # which Kodi rejects in ListItem.setProperty and leaves the source list empty.
+    for result in results or []:
+        guid = getattr(result, "guid", None)
+        if isinstance(guid, dict):
+            result.guid = str(guid.get("#text", ""))
+    return results
+
+
 def get_cached_results(query, mode, media_type, episode, season, cache_scope=""):
+    if not is_cache_enabled():
+        return None
     if mode == "tv" or media_type == "tv" or mode == "anime":
-        return get_cached(query, params=(season, episode, "index", cache_scope))
-    return get_cached(query, params=("index", cache_scope))
+        results = get_cached(query, params=(season, episode, "index", cache_scope))
+    else:
+        results = get_cached(query, params=("index", cache_scope))
+    return normalize_cached_results(results)
 
 
 def cache_results(results, query, mode, media_type, episode, season, cache_scope=""):
@@ -1070,22 +1172,22 @@ def tvdb_get(path, params=None):
 
 
 def set_pluging_category(heading: str):
-    setPluginCategory(ADDON_HANDLE, heading)
+    setPluginCategory(get_addon_handle(), heading)
 
 
 def set_content_type(mode, media_type="movies"):
     if mode == "season":
-        setContent(ADDON_HANDLE, SEASONS_TYPE)
+        setContent(get_addon_handle(), SEASONS_TYPE)
     elif mode == "episode":
-        setContent(ADDON_HANDLE, EPISODES_TYPE)
+        setContent(get_addon_handle(), EPISODES_TYPE)
     elif mode == "files":
-        setContent(ADDON_HANDLE, "files")
+        setContent(get_addon_handle(), "files")
     elif mode in ("tv", "anime") or media_type == "tv":
-        setContent(ADDON_HANDLE, SHOWS_TYPE)
+        setContent(get_addon_handle(), SHOWS_TYPE)
     elif mode == "movies" or media_type == "movies":
-        setContent(ADDON_HANDLE, MOVIES_TYPE)
+        setContent(get_addon_handle(), MOVIES_TYPE)
     else:
-        setContent(ADDON_HANDLE, TITLES_TYPE)
+        setContent(get_addon_handle(), TITLES_TYPE)
 
 
 def get_provider_color(provider_name, formatted=True):
@@ -1174,6 +1276,13 @@ def clear_cache_on_update():
 
 def clear_all_cache():
     cache.clean_all()
+
+
+def clear_search_results_cache():
+    # Keys are built by cache_results: "<query>|(..., 'index', <scope>)".
+    cache.delete_like("%'index'%")
+    # Autoscrape results (PlayNext background scrape) are search results too.
+    cache.delete_like("as_results:%")
 
 
 def clear_trakt_db_cache():
@@ -1313,6 +1422,19 @@ def unzip(zip_location, destination_location, destination_check):
     return status
 
 
+def truthy_param(value: Any) -> bool:
+    """Return True only for a marker query parameter that was explicitly enabled.
+
+    ``build_url`` round-trips every value through ``urlencode``, so a marker written as
+    ``"1"`` comes back as the string ``"1"``. Everything else -- an absent key, ``None``,
+    ``""``, ``"0"`` or ``"false"`` -- means "not set", which keeps every caller that
+    never emits the marker on its existing path.
+    """
+    if value is True:
+        return True
+    return str(value or "").strip().lower() in ("1", "true")
+
+
 def pre_process(
     results: List[TorrentStream],
     mode: str,
@@ -1320,13 +1442,15 @@ def pre_process(
     episode: int,
     season: int,
     skip_episode_filter: bool = False,
+    absolute_episode: Optional[int] = None,
 ) -> List[TorrentStream]:
     builder = PreProcessBuilder(results).remove_duplicates()
     builder.extract_codec_hdr()
     builder.filter_by_codec()
     builder.filter_by_hdr()
     if mode == "tv" and not skip_episode_filter:
-        builder.filter_sources(episode_name, episode, season)
+        # None for every non-anime caller, which adds no absolute patterns.
+        builder.filter_sources(episode_name, episode, season, absolute_episode)
     builder.filter_by_source()
     builder.filter_by_quality()
     if get_setting("filter_size_enabled"):
@@ -1346,10 +1470,59 @@ def post_process(results: List[TorrentStream], season: int = 0) -> List[TorrentS
 
 
 def filter_debrid_episode(
-    files, episode_num: int, season_num: int, strict: bool = True
+    files,
+    episode_num: int,
+    season_num: int,
+    strict: bool = True,
+    exact_match: bool = False,
+    extra_episode_nums=None,
 ) -> List[Dict]:
-    str_season, str_episode = str(season_num), str(episode_num)
-    season_fill, episode_fill = str_season.zfill(2), str_episode.zfill(2)
+    """Filter episode files, optionally requiring complete numeric tokens.
+
+    Exact matching avoids episode-number prefixes and the unnumbered ``cap.``
+    fallback. It is opt-in so existing provider matching stays unchanged.
+
+    A season-qualified pass that matches nothing is retried without the season, and
+    ``extra_episode_nums`` adds cour-local alternatives tried after ``episode_num``.
+    """
+    for number in _episode_number_candidates(episode_num, extra_episode_nums):
+        matched = _match_debrid_episode(files, number, season_num, strict, exact_match)
+        if matched:
+            return matched
+        if season_num is None:
+            continue
+        matched = _match_debrid_episode(
+            files, number, None, strict, exact_match, season_agnostic=True
+        )
+        if matched:
+            return matched
+    return []
+
+
+def _episode_number_candidates(episode_num, extra_episode_nums) -> List:
+    """Return the caller's number followed by the usable alternatives, deduplicated."""
+    candidates = [episode_num]
+    for value in extra_episode_nums or ():
+        try:
+            number = int(value)
+        except (TypeError, ValueError):
+            continue
+        if number > 0 and number not in candidates:
+            candidates.append(number)
+    return candidates
+
+
+def _match_debrid_episode(
+    files,
+    episode_num: int,
+    season_num,
+    strict: bool,
+    exact_match: bool,
+    season_agnostic: bool = False,
+) -> List[Dict]:
+    """Match episode files for one season/episode pass, or season-less when retried."""
+    str_episode = str(episode_num)
+    episode_fill = str_episode.zfill(2)
     ep_plus_1 = str(episode_num + 1).zfill(2)
     ep_minus_1 = str(episode_num - 1).zfill(2)
 
@@ -1364,39 +1537,53 @@ def filter_debrid_episode(
 
     string_list = []
 
-    # SXXEYY variants and S2 - 11 / S02.11
-    for s, e in [
-        (season_fill, episode_fill),
-        (str_season, episode_fill),
-        (season_fill, str_episode),
-        (str_season, str_episode),
-    ]:
-        string_list.append(rf"s{s}[.-]?e{e}")
-        string_list.append(rf"s{s}[.\s-]?{e}")  # S2 - 11 or S02.11
+    if not season_agnostic:
+        str_season = str(season_num)
+        season_fill = str_season.zfill(2)
 
-    # Season X Episode Y or SxE patterns
-    for s, e in [
-        (season_fill, episode_fill),
-        (str_season, episode_fill),
-        (season_fill, str_episode),
-        (str_season, str_episode),
-    ]:
-        string_list.append(rf"(season[.-]?{s}[.-]?episode[.-]?{e})")
-        string_list.append(rf"{s}[x.]?{e}")  # 2x11 or 02.11
+        # SXXEYY variants and S2 - 11 / S02.11
+        for s, e in [
+            (season_fill, episode_fill),
+            (str_season, episode_fill),
+            (season_fill, str_episode),
+            (str_season, str_episode),
+        ]:
+            string_list.append(rf"s{s}[.-]?e{e}")
+            string_list.append(rf"s{s}[.\s-]?{e}")  # S2 - 11 or S02.11
 
-    # Episode ±1
-    string_list.append(rf"s{season_fill}e{ep_minus_1}[.-]?e{episode_fill}")
-    string_list.append(rf"s{season_fill}e{episode_fill}[.-]?e{ep_plus_1}")
+        # Season X Episode Y or SxE patterns
+        for s, e in [
+            (season_fill, episode_fill),
+            (str_season, episode_fill),
+            (season_fill, str_episode),
+            (str_season, str_episode),
+        ]:
+            string_list.append(rf"(season[.-]?{s}[.-]?episode[.-]?{e})")
+            string_list.append(rf"{s}[x.]?{e}")  # 2x11 or 02.11
+
+        # Episode ±1
+        string_list.append(rf"s{season_fill}e{ep_minus_1}[.-]?e{episode_fill}")
+        string_list.append(rf"s{season_fill}e{episode_fill}[.-]?e{ep_plus_1}")
 
     # Episode-only patterns
     string_list.append(rf"episode[.-]?{episode_fill}")
     string_list.append(rf"[.-]ep[.-]?{episode_fill}")
-    string_list.append(r"cap\.")
+    if not exact_match:
+        string_list.append(r"cap\.")
 
     # Optional strict negative lookahead to avoid false positives like 10x11 matching 1x01
     if strict:
         lookahead = rf"^(?=.*\.e?0*{episode_fill}\.)(?:(?!((?:s|season)[.-]?\d+[.-x]?(?:ep?|episode)[.-]?\d+)|\d+x\d+).)*$"
         string_list.append(lookahead)
+
+    if exact_match:
+        string_list = [rf"(?<![a-z0-9])(?:{pattern})(?!\d)" for pattern in string_list]
+
+    if season_agnostic:
+        # ``S01E48``: the lookbehind above cannot apply, the letter follows a digit.
+        string_list.append(rf"(?<=\d)e{episode_fill}(?!\d)")
+        # ``- 48`` / ``.48`` / `` 48`` / ``_48``
+        string_list.append(rf"(?<![a-z0-9])[.\s_-]{episode_fill}(?!\d)")
 
     combined_pattern = "|".join(string_list)
     try:
@@ -1418,6 +1605,22 @@ def clean_auto_play_undesired(results: List[TorrentStream]) -> List[TorrentStrea
     ]
 
 
+AUTO_PLAY_QUALITY_ANY = "Any"
+
+
+def filter_by_auto_play_quality(
+    results: List[TorrentStream], preferred_quality: str
+) -> List[TorrentStream]:
+    """Keep the results matching the auto-play quality, in their original order.
+
+    "Any" disables the filter so the source's own ranking decides.
+    """
+    preferred_quality = str(preferred_quality)
+    if preferred_quality.lower() == AUTO_PLAY_QUALITY_ANY.lower():
+        return list(results)
+    return [r for r in results if preferred_quality.lower() in r.quality.lower()]
+
+
 def is_torrent_url(uri):
     res = requests.head(uri, timeout=20, headers=USER_AGENT_HEADER)
     return bool(
@@ -1436,7 +1639,7 @@ def add_next_button(func_name, page=1, **kwargs):
     list_item.setArt({"icon": os.path.join(ADDON_PATH, "resources", "img", "nextpage.png")})
 
     addDirectoryItem(
-        ADDON_HANDLE,
+        get_addon_handle(),
         build_url(func_name, page=page, **kwargs),
         list_item,
         isFolder=True,
@@ -1458,6 +1661,31 @@ def is_magnet_link(link):
 
 def is_url(url):
     return bool(re.match(URL_REGEX, url))
+
+
+def split_url_headers(url: str) -> Tuple[str, Dict[str, str]]:
+    """Split Burst-style ``url|Header=value|Header=value`` locators.
+
+    Returns the bare URL and the parsed headers. Malformed chunks are ignored.
+    """
+    if not isinstance(url, str) or "|" not in url:
+        return url, {}
+    base, *chunks = url.split("|")
+    headers: Dict[str, str] = {}
+    for chunk in chunks:
+        key, separator, value = chunk.partition("=")
+        key = key.strip()
+        if separator and key:
+            headers[key] = value
+    return base, headers
+
+
+def join_url_headers(url: str, headers: Dict[str, str]) -> str:
+    """Rebuild a ``url|Header=value`` locator from a URL and its headers."""
+    if not headers:
+        return url
+    suffix = "|".join(f"{key}={value}" for key, value in headers.items())
+    return f"{url}|{suffix}"
 
 
 def info_hash_to_magnet(info_hash):
@@ -1517,8 +1745,8 @@ def debrid_dialog_update(type, total, dialog, lock):
         )
 
 
-def get_public_ip():
-    public_ip = cache.get("public_ip")
+def get_public_ip(cache_key: str = "public_ip", cache_ttl: Optional[timedelta] = None):
+    public_ip = cache.get(cache_key)
     if public_ip:
         return public_ip
 
@@ -1530,9 +1758,9 @@ def get_public_ip():
             response.raise_for_status()
             public_ip = response.text.strip()
             cache.set(
-                "public_ip",
+                cache_key,
                 public_ip,
-                timedelta(hours=get_cache_expiration()),
+                cache_ttl if cache_ttl is not None else timedelta(hours=get_cache_expiration()),
             )
             return public_ip
         except requests.RequestException as e:

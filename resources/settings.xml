@@ -114,6 +114,16 @@
                         </dependencies>
                     </setting>
                 </group>
+            <group id="about" label="91030">
+                <setting id="addon_version" type="string" label="91031" help="">
+                    <default />
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <enable>false</enable>
+                    <control type="edit" format="string" />
+                </setting>
+            </group>
         </category>
         <category id="services_category" label="30150">
             <group id="torrents" label="30862">
@@ -660,6 +670,70 @@
                     </control>
                 </setting>
             </group>
+            <group id="nuvio" label="91002">
+                <setting id="nuvio_enabled" type="boolean" label="91003" help="91004">
+                    <default>false</default>
+                    <control type="toggle" />
+                </setting>
+                <setting id="nuvio_access_token" type="string">
+                    <default />
+                    <visible>false</visible>
+                    <constraints><allowempty>true</allowempty></constraints>
+                    <control type="edit" format="string"><hidden>true</hidden></control>
+                </setting>
+                <setting id="nuvio_refresh_token" type="string">
+                    <default />
+                    <visible>false</visible>
+                    <constraints><allowempty>true</allowempty></constraints>
+                    <control type="edit" format="string"><hidden>true</hidden></control>
+                </setting>
+                <setting id="nuvio_expires_at" type="string">
+                    <default />
+                    <visible>false</visible>
+                    <constraints><allowempty>true</allowempty></constraints>
+                    <control type="edit" format="string"><hidden>true</hidden></control>
+                </setting>
+                <setting id="nuvio_authenticated" type="boolean">
+                    <default>false</default>
+                    <visible>false</visible>
+                    <control type="toggle" />
+                </setting>
+                <setting id="nuvio_profile_id" type="string">
+                    <default />
+                    <visible>false</visible>
+                    <constraints><allowempty>true</allowempty></constraints>
+                    <control type="edit" format="string"><hidden>true</hidden></control>
+                </setting>
+                <setting id="nuvio_auth" type="action" label="91005" help="91006">
+                    <data>RunPlugin(plugin://plugin.video.jacktook/?action=nuvio_auth)</data>
+                    <control type="button" format="action"><close>false</close></control>
+                    <dependencies><dependency type="visible"><condition operator="is" setting="nuvio_enabled">true</condition></dependency></dependencies>
+                </setting>
+                <setting id="nuvio_logout" type="action" label="91007" help="91008">
+                    <data>RunPlugin(plugin://plugin.video.jacktook/?action=nuvio_logout)</data>
+                    <control type="button" format="action"><close>false</close></control>
+                    <dependencies><dependency type="visible"><condition operator="is" setting="nuvio_authenticated">true</condition></dependency></dependencies>
+                </setting>
+                <setting id="nuvio_sync_interval" type="integer" label="91036" help="91037">
+                    <default>15</default>
+                    <constraints>
+                        <minimum>1</minimum>
+                        <maximum>1440</maximum>
+                        <step>1</step>
+                    </constraints>
+                    <control type="slider" format="integer">
+                        <popup>false</popup>
+                    </control>
+                    <dependencies><dependency type="visible"><condition operator="is" setting="nuvio_authenticated">true</condition></dependency></dependencies>
+                </setting>
+            </group>
+            <group id="nuvio_addons" label="91018">
+                <setting id="nuvio_toggle_addons" type="action" label="91019" help="91020">
+                    <data>RunPlugin(plugin://plugin.video.jacktook/?action=nuvio_toggle_addons)</data>
+                    <control type="button" format="action"><close>false</close></control>
+                    <dependencies><dependency type="visible"><condition operator="is" setting="nuvio_authenticated">true</condition></dependency></dependencies>
+                </setting>
+            </group>
             <group id="stremio_addons_management" label="90832">
                 <setting id="stremio_toggle_addons" type="action" label="30870" help="90337">
                     <data>RunPlugin(plugin://plugin.video.jacktook/?action=stremio_toggle_addons)</data>
@@ -987,6 +1061,7 @@
                             <option label="30880">1080p</option>
                             <option label="30881">720p</option>
                             <option label="30883">480p</option>
+                            <option label="91075">Any</option>
                         </options>
                     </constraints>
                     <control type="spinner" format="string" />
@@ -1207,6 +1282,15 @@
                         </dependency>
                     </dependencies>
                 </setting>
+                <setting id="skip_credits_enabled" type="boolean" label="90170" help="90184">
+                    <default>false</default>
+                    <control type="toggle" />
+                    <dependencies>
+                        <dependency type="visible">
+                            <condition operator="is" setting="skip_intro_enabled">true</condition>
+                        </dependency>
+                    </dependencies>
+                </setting>
             </group>
             <group id="stinger" label="90179">
                 <setting id="stinger_notifications_enabled" type="boolean" label="90179" help="90180">
@@ -1228,6 +1312,12 @@
                             <condition operator="is" setting="stinger_notifications_enabled">true</condition>
                         </dependency>
                     </dependencies>
+                </setting>
+            </group>
+            <group id="pause_info" label="91071">
+                <setting id="pause_bitrate_overlay" type="boolean" label="91071" help="91072">
+                    <default>true</default>
+                    <control type="toggle" />
                 </setting>
             </group>
         </category>
@@ -1570,6 +1660,18 @@
             </group>
         </category>
         <category id="metadata_category" label="90073">
+            <group id="anime" label="91060">
+                <setting id="anime_title_language" type="integer" label="91061" help="91062">
+                    <default>0</default>
+                    <constraints>
+                        <options>
+                            <option label="English">0</option>
+                            <option label="91063">1</option>
+                        </options>
+                    </constraints>
+                    <control type="spinner" format="integer" />
+                </setting>
+            </group>
             <group id="fanart_tv" label="90222">
                 <setting id="fanart_client_key" type="string" label="90223" help="90224">
                     <default/>
@@ -1701,6 +1803,12 @@
                         <allowempty>true</allowempty>
                     </constraints>
                     <control type="edit" format="string" />
+                </setting>
+            </group>
+            <group id="imdb_ratings" label="91075">
+                <setting id="imdb_ratings_enabled" type="boolean" label="91075" help="91076">
+                    <default>false</default>
+                    <control type="toggle" />
                 </setting>
             </group>
             <group id="rpdb" label="90762">
@@ -2149,6 +2257,12 @@
                 </setting>
             </group>
             <group id="cleanup" label="30106">
+                <setting id="clear_search_cache" type="action" label="91068" help="91069">
+                    <data>RunPlugin(plugin://plugin.video.jacktook/?action=clear_search_cache)</data>
+                    <control type="button" format="action">
+                        <close>true</close>
+                    </control>
+                </setting>
                 <setting id="clear_database_cache" type="action" label="90342"> 
                     <data>RunPlugin(plugin://plugin.video.jacktook/?action=clear_database_cache)</data>
                     <control type="button" format="action">

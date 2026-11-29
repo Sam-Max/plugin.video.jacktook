@@ -13,7 +13,6 @@ from lib.utils.general.utils import (
 )
 from lib.utils.kodi.settings import get_cache_expiration
 from lib.utils.kodi.utils import (
-    ADDON_HANDLE,
     ADDON_PATH,
     add_directory_items_batch,
     apply_section_view,
@@ -21,6 +20,7 @@ from lib.utils.kodi.utils import (
     container_update,
     end_of_directory,
     finish_action,
+    get_addon_handle,
     kodi_play_media,
     kodilog,
     make_list_item,
@@ -96,7 +96,7 @@ def library_menu(params):
 def continue_watching_menu(params):
     from lib.utils.views.continue_watching import show_continue_watching
 
-    show_continue_watching()
+    show_continue_watching(params)
 
 
 def remove_from_continue_watching(params):
@@ -149,10 +149,8 @@ def add_to_library(params):
     from lib.utils.general.utils import add_to_library as add_lib
 
     data = params.get("data")
-    if data:
-        add_lib(json.loads(data))
-
-    Dialog().notification(translation(90069), translation(90205))
+    if data and add_lib(json.loads(data)):
+        Dialog().notification(translation(90069), translation(90205))
 
 
 def search_direct(params):
@@ -200,7 +198,7 @@ def search_direct(params):
     list_item = make_list_item(label=translation(label_id))
     list_item.setArt({"icon": os.path.join(ADDON_PATH, "resources", "img", "search.png")})
     addDirectoryItem(
-        ADDON_HANDLE,
+        get_addon_handle(),
         build_url("search_direct", mode=mode, **history_params),
         list_item,
         isFolder=True,
@@ -209,7 +207,6 @@ def search_direct(params):
     for item_mode, text in cache.get_list(key=history_key):
         list_item = make_list_item(label=f"[I]{text}[/I]")
         list_item.setArt({"icon": os.path.join(ADDON_PATH, "resources", "img", "search.png")})
-        list_item.setProperty("IsPlayable", "true")
         list_item.addContextMenuItems(
             [
                 (
@@ -240,7 +237,7 @@ def search_direct(params):
             ]
         )
         addDirectoryItem(
-            ADDON_HANDLE,
+            get_addon_handle(),
             build_url("search", mode=item_mode, query=text, direct=True, **history_params),
             list_item,
             isFolder=False,
@@ -249,12 +246,12 @@ def search_direct(params):
     list_item = make_list_item(label="Clear Searches")
     list_item.setArt({"icon": os.path.join(ADDON_PATH, "resources", "img", "clear.png")})
     addDirectoryItem(
-        ADDON_HANDLE,
+        get_addon_handle(),
         build_url("search_direct", mode=mode, is_clear=True, **history_params),
         list_item,
         isFolder=True,
     )
-    endOfDirectory(ADDON_HANDLE, updateListing=update_listing)
+    endOfDirectory(get_addon_handle(), updateListing=update_listing)
     apply_section_view("view.main")
 
 

@@ -1,5 +1,7 @@
 import json
 import os
+import time
+from threading import Thread
 
 import xbmcgui
 from xbmcgui import ListItem
@@ -9,9 +11,10 @@ from xbmcplugin import (
 
 import lib.nav.debrid as debrid_navigation
 import lib.nav.library_history as library_history_navigation
+import lib.nav.torrserver as torrserver_navigation
 from lib.api.trakt.trakt import ProviderException, TraktAPI
 from lib.api.trakt.trakt_utils import is_trakt_auth
-from lib.clients.stremio.catalog_menus import list_stremio_catalogs
+from lib.clients.catalog_hub import list_merged_catalogs
 from lib.clients.stremio.playback import resolve_stremio_playback_url
 from lib.clients.tmdb.tmdb import (
     TmdbClient,
@@ -35,6 +38,7 @@ from lib.utils.general.items_menus import (
     animation_items,
     anime_items,
     movie_items,
+    nuvio_menu_items,
     root_menu_items,
     trakt_movie_discovery_items,
     trakt_movie_library_items,
@@ -45,6 +49,7 @@ from lib.utils.general.items_menus import (
 from lib.utils.general.utils import (
     build_list_item,
     clear_all_cache,
+    clear_search_results_cache,
     clear_trakt_db_cache,
     make_listing,
     set_content_type,
@@ -81,7 +86,6 @@ from lib.utils.kodi.settings_backup import (
     restore_settings_backup as kodi_restore_settings_backup,
 )
 from lib.utils.kodi.utils import (
-    ADDON_HANDLE,
     ADDON_PATH,
     ADDON_VERSION,
     CHANGELOG_PATH,
@@ -97,6 +101,7 @@ from lib.utils.kodi.utils import (
     end_of_directory,
     execute_builtin,
     finish_action,
+    get_addon_handle,
     get_setting,
     is_youtube_addon_enabled,
     kodilog,
@@ -301,7 +306,7 @@ def choose_view(params):
     label = _translate_view_label(params.get("label", "90712"))
     set_pluging_category(label)
     addDirectoryItem(
-        ADDON_HANDLE,
+        get_addon_handle(),
         build_url(
             "save_view",
             view_key=view_key,
@@ -319,19 +324,19 @@ def choose_view(params):
 def settings_menu(params):
     set_pluging_category(translation(90016))
     addDirectoryItem(
-        ADDON_HANDLE,
+        get_addon_handle(),
         build_url("settings"),
         build_list_item(translation(90742), "settings.png"),
         isFolder=False,
     )
     addDirectoryItem(
-        ADDON_HANDLE,
+        get_addon_handle(),
         build_url("views_menu"),
         build_list_item(translation(90743), "settings.png"),
         isFolder=True,
     )
     addDirectoryItem(
-        ADDON_HANDLE,
+        get_addon_handle(),
         build_url("donate"),
         build_list_item(translation(90815), "donate.png"),
         isFolder=False,
@@ -354,7 +359,7 @@ def views_menu(params):
     )
     for view_key, content_type, label in view_items:
         addDirectoryItem(
-            ADDON_HANDLE,
+            get_addon_handle(),
             build_url(
                 "choose_view",
                 view_key=view_key,
@@ -365,7 +370,7 @@ def views_menu(params):
             isFolder=True,
         )
     addDirectoryItem(
-        ADDON_HANDLE,
+        get_addon_handle(),
         build_url("reset_views"),
         build_list_item(translation(90725), "settings.png"),
         isFolder=False,
@@ -518,7 +523,7 @@ def tv_shows_items(params):
                 _tv_menu_entries,
             )
         )
-    list_stremio_catalogs(menu_type="series", sub_menu_type="series")
+    list_merged_catalogs(menu_type="series", sub_menu_type="series")
     end_of_directory()
     apply_section_view("view.main")
 
@@ -534,7 +539,7 @@ def movies_items(params):
                 _movie_menu_entries,
             )
         )
-    list_stremio_catalogs(menu_type="movie", sub_menu_type="movie")
+    list_merged_catalogs(menu_type="movie", sub_menu_type="movie")
     end_of_directory()
     apply_section_view("view.main")
 
@@ -740,7 +745,7 @@ def anime_item(params):
                     mode,
                 )
             )
-        list_stremio_catalogs(menu_type="anime", sub_menu_type="series")
+        list_merged_catalogs(menu_type="anime", sub_menu_type="series")
     if mode == "movies":
         if not stremio_only:
             _render_cached_menu_entries(
@@ -750,14 +755,14 @@ def anime_item(params):
                     mode,
                 )
             )
-        list_stremio_catalogs(menu_type="anime", sub_menu_type="movie")
+        list_merged_catalogs(menu_type="anime", sub_menu_type="movie")
     end_of_directory()
     apply_section_view("view.main")
 
 
 def tv_menu(params):
     set_pluging_category(translation(90010))
-    list_stremio_catalogs(menu_type="tv")
+    list_merged_catalogs(menu_type="tv")
     end_of_directory()
     apply_section_view("view.main")
 
@@ -813,6 +818,10 @@ def _normalize_torrent_category(category):
         return None
     category = category.strip()
     return category or None
+
+
+def torznab_search(params):
+    return torrserver_navigation.torznab_search(params)
 
 
 def _torrent_categories(torrent_list):
@@ -906,7 +915,7 @@ def _add_torrent_items(torrent_list):
             torrent_li.setInfo("video", {"title": display_title, "plot": display_plot})
         torrent_li.addContextMenuItems(context_menu_items)
         addDirectoryItem(
-            ADDON_HANDLE,
+            get_addon_handle(),
             build_url("torrent_files", info_hash=info_hash),
             torrent_li,
             isFolder=True,
@@ -943,15 +952,36 @@ def torrents(params):
         _add_torrent_items(torrent_list)
     else:
         set_pluging_category(translation(90012))
+        addDirectoryItem(
+            get_addon_handle(),
+            build_url("torznab_search"),
+            build_list_item(translation(91064), "search.png"),
+            isFolder=True,
+        )
         for category in _torrent_categories(torrent_list):
             label = category or translation(90963)
             torrent_li = build_list_item(label, "magnet.png")
             params = {"uncategorized": True} if category is None else {"category": category}
             addDirectoryItem(
-                ADDON_HANDLE, build_url("torrents", **params), torrent_li, isFolder=True
+                get_addon_handle(), build_url("torrents", **params), torrent_li, isFolder=True
             )
     end_of_directory()
     apply_section_view("view.downloads", content_type="files")
+
+
+def _resume_search_params(data, params):
+    ids = data.get("ids") or {}
+    tv_data = data.get("tv_data") or {}
+    search_params = {
+        "query": data.get("query") or data.get("title") or "",
+        "mode": params.get("mode") or data.get("mode") or "",
+        "media_type": params.get("media_type") or data.get("media_type") or "",
+        "ids": json.dumps(ids),
+        "rescrape": True,
+    }
+    if tv_data:
+        search_params["tv_data"] = json.dumps(tv_data)
+    return search_params
 
 
 def play_media(params):
@@ -959,6 +989,17 @@ def play_media(params):
     data = resolve_stremio_playback_url(data)
     if not data:
         notification("Failed to resolve playback URL")
+        fallback_params = _resume_search_params(json.loads(params["data"]), params)
+        has_search_identity = bool(fallback_params["query"]) and bool(
+            json.loads(fallback_params["ids"])
+        )
+        if not has_search_identity:
+            kodilog("play_media: cannot fall back to search, missing query/ids")
+            return
+        kodilog("play_media: playback URL resolution failed, falling back to search")
+        from lib.search import run_search_entry
+
+        run_search_entry(fallback_params)
         return
     player = JacktookPLayer()
     player.run(data=data)
@@ -1104,7 +1145,7 @@ def play_from_pack(params):
 def people_menu(mode):
     set_pluging_category(translation(90078))
     addDirectoryItem(
-        ADDON_HANDLE,
+        get_addon_handle(),
         build_url(
             "search_item",
             mode=mode,
@@ -1116,7 +1157,7 @@ def people_menu(mode):
         isFolder=True,
     )
     addDirectoryItem(
-        ADDON_HANDLE,
+        get_addon_handle(),
         build_url(
             "search_item",
             mode=mode,
@@ -1128,7 +1169,7 @@ def people_menu(mode):
         isFolder=True,
     )
     addDirectoryItem(
-        ADDON_HANDLE,
+        get_addon_handle(),
         build_url(
             "search_item",
             mode=mode,
@@ -1146,7 +1187,7 @@ def people_menu(mode):
 def mdblist_menu(mode):
     set_pluging_category(translation(90372))
     addDirectoryItem(
-        ADDON_HANDLE,
+        get_addon_handle(),
         build_url(
             "search_mdbd_lists",
             mode=mode,
@@ -1156,7 +1197,7 @@ def mdblist_menu(mode):
         isFolder=True,
     )
     addDirectoryItem(
-        ADDON_HANDLE,
+        get_addon_handle(),
         build_url(
             "top_mdbd_lists",
             mode=mode,
@@ -1166,7 +1207,7 @@ def mdblist_menu(mode):
         isFolder=True,
     )
     addDirectoryItem(
-        ADDON_HANDLE,
+        get_addon_handle(),
         build_url(
             "user_mdbd_lists",
             mode=mode,
@@ -1257,14 +1298,6 @@ def list_trakt_page(params):
         end_of_directory(cache=False)
 
 
-def anime_search(params):
-    mode = params.get("mode")
-    page = params.get("page", 1)
-    category = params.get("category")
-    set_content_type(mode)
-    TmdbClient.handle_tmdb_anime_query(category, mode, submode=mode, page=page)
-
-
 def next_page_anime(params):
     mode = params.get("mode")
     set_content_type(mode)
@@ -1283,13 +1316,13 @@ def download(magnet, type):
 def downloads_menu(params):
     set_pluging_category(translation(90015))
     addDirectoryItem(
-        ADDON_HANDLE,
+        get_addon_handle(),
         build_url("downloads_viewer"),
         build_list_item(translation(90806), "download2.png"),
         isFolder=True,
     )
     addDirectoryItem(
-        ADDON_HANDLE,
+        get_addon_handle(),
         build_url("open_download_manager"),
         build_list_item(translation(90805), "download2.png"),
         isFolder=False,
@@ -1358,6 +1391,11 @@ def factory_reset(params):
 def clear_all_cached(params):
     clear_all_cache()
     notification(translation(30244))
+
+
+def clear_search_cache(params):
+    clear_search_results_cache()
+    notification(translation(91070))
 
 
 def clear_trakt_cache(params):
@@ -1463,6 +1501,24 @@ def simkl_logout(params):
     SimklClient().logout()
 
 
+def nuvio_auth(params):
+    from lib.api.nuvio import NuvioClient
+
+    NuvioClient().authenticate()
+
+
+def nuvio_logout(params):
+    from lib.api.nuvio import NuvioClient
+
+    NuvioClient().logout()
+
+
+def nuvio_toggle_addons(params):
+    from lib.clients.nuvio.addon_selection import nuvio_toggle_addons as select_nuvio_addons
+
+    select_nuvio_addons(params)
+
+
 def simkl_continue_watching(params):
     from lib.utils.views.simkl_continue_watching import show_simkl_continue_watching
 
@@ -1502,7 +1558,7 @@ def simkl_update_history(params):
 def simkl_resume(params):
     from lib.search import run_search_entry
 
-    run_search_entry(params)
+    run_search_entry(_prepare_resume_search_params(params))
 
 
 def simkl_discard_playback(params):
@@ -1520,13 +1576,380 @@ def trakt_continue_watching(params):
 def trakt_resume(params):
     from lib.search import run_search_entry
 
-    run_search_entry(params)
+    run_search_entry(_prepare_resume_search_params(params))
+
+
+def _prepare_resume_search_params(params):
+    """Prepare params coming from a Trakt/Simkl "continue watching" resume
+    for a reliable search.
+
+    Two problems fixed here:
+
+    1. The playback items built by TraktScrobble.get_playback() and
+       SimklClient.get_playback() never set "rescrape", so resuming an
+       episode/movie could silently return a stale (possibly empty)
+       cached search result instead of searching again.
+    2. Those same items only carry a bare {"tmdb_id": ...} in "ids" -
+       no imdb_id/tvdb_id at all. Sources that match by IMDB id (e.g.
+       Stremio addons like Torrentio) then find nothing, even though a
+       normal search for the same title works fine. We resolve the
+       missing ids from TMDB before searching, same as rescrape_tmdb_media
+       already does for the regular "Scrape again" context menu action.
+    """
+    import json
+
+    from lib.utils.general.utils import safe_json_loads
+
+    params = dict(params)
+    ids = safe_json_loads(params.get("ids")) or {}
+
+    if ids.get("tmdb_id") and not ids.get("imdb_id"):
+        try:
+            from lib.clients.tmdb.tmdb import TmdbClient
+
+            mode = params.get("mode", "")
+            media_type = params.get("media_type", "")
+            tmdb_obj = TmdbClient._get_tmdb_metadata(mode, media_type, ids["tmdb_id"])
+            external_ids = (tmdb_obj or {}).get("external_ids") or {}
+            if external_ids.get("imdb_id"):
+                ids["imdb_id"] = external_ids["imdb_id"]
+            if external_ids.get("tvdb_id"):
+                ids["tvdb_id"] = external_ids["tvdb_id"]
+        except Exception as error:
+            kodilog(f"resume: failed to resolve imdb/tvdb id from tmdb_id: {error}")
+
+    params["ids"] = json.dumps(ids)
+    params["rescrape"] = True
+    return params
 
 
 def trakt_discard_playback(params):
     from lib.utils.views.trakt_continue_watching import discard_trakt_playback
 
     discard_trakt_playback(params)
+
+
+def nuvio_menu(params):
+    set_pluging_category(translation(91038))
+    render_menu(nuvio_menu_items, cache=False)
+    apply_section_view("view.main")
+
+
+def nuvio_continue_watching(params):
+    from lib.utils.views.nuvio_continue_watching import show_nuvio_continue_watching
+
+    show_nuvio_continue_watching()
+
+
+def nuvio_history(params):
+    from lib.utils.views.nuvio_history import show_nuvio_history
+
+    show_nuvio_history(params)
+
+
+def nuvio_library(params):
+    from lib.utils.views.nuvio_library import show_nuvio_library
+
+    show_nuvio_library(params)
+
+
+def nuvio_collections(params):
+    from lib.utils.views.nuvio_collections import show_nuvio_collections
+
+    show_nuvio_collections(params)
+
+
+def nuvio_collection_folders(params):
+    from lib.utils.views.nuvio_collections import show_nuvio_collection_folders
+
+    show_nuvio_collection_folders(params)
+
+
+def nuvio_collection_sources(params):
+    from lib.utils.views.nuvio_collections import show_nuvio_collection_sources
+
+    show_nuvio_collection_sources(params)
+
+
+def nuvio_collection_discover(params):
+    from lib.utils.views.nuvio_collections import show_nuvio_collection_discover
+
+    show_nuvio_collection_discover(params)
+
+
+def nuvio_update_history(params):
+    from lib.utils.views.nuvio_history import update_nuvio_history
+
+    update_nuvio_history(params)
+
+
+def nuvio_remove_progress(params):
+    from lib.api.nuvio import NuvioClient
+
+    if NuvioClient().delete_watch_progress(params.get("progress_key")):
+        notification(translation(91028), time=3000)
+        execute_builtin("Container.Refresh")
+        return
+    notification(translation(91029), time=3000)
+
+
+def nuvio_collection_source_unavailable(params):
+    params = params or {}
+    if params.get("reason") == "unsupported":
+        notification(translation(91055), time=3000)
+        return
+    notification(translation(91053), time=3000)
+
+
+_NUVIO_LIBRARY_POSTER_SIZE = "w500"
+_NUVIO_LIBRARY_BACKGROUND_SIZE = "original"
+
+
+def _refresh_nuvio_library():
+    execute_builtin("Container.Refresh")
+
+
+def _enrich_nuvio_library_item(item, data):
+    """Best-effort TMDB enrichment; keeps the provided context fields on failure."""
+    try:
+        from lib.api.nuvio import NuvioClient
+        from lib.clients.tmdb.utils.utils import tmdb_get
+        from lib.utils.general.utils import tmdb_url
+
+        tmdb_id = None
+        ids = data.get("ids")
+        if isinstance(ids, dict):
+            tmdb_id = ids.get("tmdb_id")
+        if tmdb_id in (None, ""):
+            tmdb_id = NuvioClient._tmdb_id_from_content_id(item["content_id"])
+        tmdb_id = NuvioClient._positive_integer(tmdb_id)
+        if not tmdb_id:
+            return
+
+        details = tmdb_get(
+            "tv_details" if item["content_type"] == "series" else "movie_details",
+            tmdb_id,
+        )
+        if not details:
+            return
+
+        name = details.get("name") or details.get("title")
+        if name:
+            item["name"] = str(name)
+        overview = details.get("overview")
+        if overview:
+            item["description"] = str(overview)
+        poster = tmdb_url(details.get("poster_path"), _NUVIO_LIBRARY_POSTER_SIZE)
+        if poster:
+            item["poster"] = poster
+        background = tmdb_url(details.get("backdrop_path"), _NUVIO_LIBRARY_BACKGROUND_SIZE)
+        if background:
+            item["background"] = background
+        release = details.get("release_date") or details.get("first_air_date")
+        if isinstance(release, str) and len(release) >= 4:
+            item["release_info"] = release[:4]
+        rating = details.get("vote_average")
+        if isinstance(rating, (int, float)) and not isinstance(rating, bool) and rating:
+            item["imdb_rating"] = float(rating)
+        genres = details.get("genres")
+        if isinstance(genres, list):
+            names = [
+                str(genre.get("name"))
+                for genre in genres
+                if isinstance(genre, dict) and genre.get("name")
+            ]
+            if names:
+                item["genres"] = names
+    except Exception as error:
+        kodilog(f"[NUVIO] library enrichment skipped ({type(error).__name__})")
+
+
+def _nuvio_tmdb_id(data, content_id):
+    """Resolve the TMDB id for an added library item, or None when unusable."""
+    ids = data.get("ids") if isinstance(data, dict) else None
+    candidate = ids.get("tmdb_id") if isinstance(ids, dict) else None
+    if candidate in (None, ""):
+        prefix, _, raw = str(content_id).partition(":")
+        candidate = raw if prefix.lower() == "tmdb" else None
+    try:
+        value = int(candidate)
+    except (TypeError, ValueError):
+        return None
+    return value if value > 0 else None
+
+
+def _build_nuvio_library_item(data):
+    """Build the API-shaped library item from a context-menu JSON payload."""
+    if not isinstance(data, dict):
+        return None
+    content_id = data.get("content_id")
+    content_type = data.get("content_type")
+    if content_type not in ("movie", "series"):
+        return None
+    if not isinstance(content_id, str) or not content_id.strip():
+        return None
+
+    item = {"content_id": content_id.strip(), "content_type": content_type}
+    # The mirror routes by tmdb_id, so persist it alongside the API fields;
+    # otherwise an added item would never render in the offline library view.
+    item["tmdb_id"] = _nuvio_tmdb_id(data, item["content_id"])
+    title = data.get("title")
+    if isinstance(title, str) and title.strip():
+        item["name"] = title.strip()
+    for field in ("poster", "background", "description", "release_info"):
+        value = data.get(field)
+        if isinstance(value, str) and value.strip():
+            item[field] = value.strip()
+    rating = data.get("imdb_rating")
+    if isinstance(rating, (int, float)) and not isinstance(rating, bool) and rating:
+        item["imdb_rating"] = float(rating)
+    genres = data.get("genres")
+    if isinstance(genres, list):
+        cleaned = [entry.strip() for entry in genres if isinstance(entry, str) and entry.strip()]
+        if cleaned:
+            item["genres"] = cleaned
+    added_at = data.get("added_at")
+    item["added_at"] = (
+        int(added_at)
+        if isinstance(added_at, (int, float)) and not isinstance(added_at, bool) and added_at > 0
+        else int(time.time() * 1000)
+    )
+    _enrich_nuvio_library_item(item, data)
+    return item
+
+
+def _to_nuvio_mirror_item(item):
+    """Map an API-shaped item onto the mirror column shape."""
+    return {
+        "content_type": item.get("content_type"),
+        "content_id": item.get("content_id"),
+        "tmdb_id": item.get("tmdb_id"),
+        "title": item.get("name"),
+        "poster": item.get("poster"),
+        "background": item.get("background"),
+        "description": item.get("description"),
+        "release_info": item.get("release_info"),
+        "imdb_rating": item.get("imdb_rating"),
+        "genres": item.get("genres") or [],
+        "added_at_ms": item.get("added_at"),
+    }
+
+
+def _apply_nuvio_add_result(data):
+    """Push one library item then update the local mirror on success.
+
+    Runs on a daemon thread; failures never touch the mirror and never raise.
+    """
+    from lib.api.nuvio import NuvioClient
+    from lib.api.nuvio_store import NuvioStore, invalidate_nuvio_library_cache
+
+    item = _build_nuvio_library_item(data)
+    if item is None:
+        notification(translation(91043), time=3000)
+        return
+
+    store = None
+    try:
+        client = NuvioClient()
+        profile_id = client.profile_id
+        if not profile_id:
+            notification(translation(91043), time=3000)
+            return
+        store = NuvioStore()
+        store.setup_nuvio_database()
+        origin_client_id = store.get_or_create_origin_client_id()
+        if not client.add_library_items(
+            profile_id=profile_id,
+            items=[item],
+            origin_client_id=origin_client_id,
+        ):
+            notification(translation(91043), time=3000)
+            return
+        store.upsert_items(profile_id, [_to_nuvio_mirror_item(item)])
+        invalidate_nuvio_library_cache()
+        _refresh_nuvio_library()
+        notification(translation(91041), time=3000)
+    except Exception as error:
+        kodilog(f"[NUVIO] add to library failed ({type(error).__name__})")
+        notification(translation(91043), time=3000)
+    finally:
+        if store is not None:
+            store.close()
+
+
+def _apply_nuvio_remove_result(content_id, content_type):
+    """Push one library delete then update the local mirror on success.
+
+    Runs on a daemon thread; failures never touch the mirror and never raise.
+    """
+    from lib.api.nuvio import NuvioClient
+    from lib.api.nuvio_store import NuvioStore, invalidate_nuvio_library_cache
+
+    key = {"content_id": content_id, "content_type": content_type}
+    store = None
+    try:
+        client = NuvioClient()
+        profile_id = client.profile_id
+        if not profile_id:
+            notification(translation(91043), time=3000)
+            return
+        store = NuvioStore()
+        store.setup_nuvio_database()
+        origin_client_id = store.get_or_create_origin_client_id()
+        if not client.remove_library_items(
+            profile_id=profile_id,
+            keys=[key],
+            origin_client_id=origin_client_id,
+        ):
+            notification(translation(91043), time=3000)
+            return
+        store.delete_items(profile_id, [key])
+        invalidate_nuvio_library_cache()
+        _refresh_nuvio_library()
+        notification(translation(91042), time=3000)
+    except Exception as error:
+        kodilog(f"[NUVIO] remove from library failed ({type(error).__name__})")
+        notification(translation(91043), time=3000)
+    finally:
+        if store is not None:
+            store.close()
+
+
+def nuvio_add_to_library(params):
+    from lib.utils.general.utils import safe_json_loads
+
+    data = safe_json_loads((params or {}).get("data"), {})
+    if not isinstance(data, dict):
+        data = {}
+    thread = Thread(target=_apply_nuvio_add_result, args=(data,))
+    thread.daemon = True
+    thread.start()
+
+
+def nuvio_remove_from_library(params):
+    params = params or {}
+    content_id = params.get("content_id")
+    content_type = params.get("content_type")
+    if (
+        content_type not in ("movie", "series")
+        or not isinstance(content_id, str)
+        or not content_id.strip()
+    ):
+        notification(translation(91043), time=3000)
+        return
+    thread = Thread(target=_apply_nuvio_remove_result, args=(content_id.strip(), content_type))
+    thread.daemon = True
+    thread.start()
+
+
+def nuvio_resume(params):
+    from lib.search import run_search_entry
+
+    search_params = _prepare_resume_search_params(params)
+    percent = search_params.pop("nuvio_resume_percent", "")
+    if percent not in ("", None):
+        search_params["nuvio_resume_percent"] = percent
+    run_search_entry(search_params)
 
 
 def tb_auth(params):

@@ -76,6 +76,7 @@ def test_source_pack_marker_is_preserved_in_playback_data():
         infoHash="PACKHASH",
         title="Season pack",
         isPack=True,
+        size=0,
         streamSubtitles=[],
         stremioMetadata={},
         debridType="",
@@ -285,6 +286,7 @@ def test_season_pack_is_inferred_when_provider_flag_is_missing():
         infoHash="PACKHASH",
         title="Le monde incroyable de Gumball s05 vff webrip aac -llam",
         isPack=False,
+        size=0,
         streamSubtitles=[],
         stremioMetadata={},
         debridType="",
@@ -363,6 +365,27 @@ def test_complete_series_without_explicit_range_does_not_cross_boundary():
     )
 
     with patch.object(utils, "is_elementum_addon", return_value=True):
+        result = utils.build_elementum_pack_next_playback(
+            current, {"season": 6, "episode": 1}
+        )
+
+    assert result is None
+
+
+def test_pack_next_returns_none_when_elementum_url_unresolved():
+    from lib.utils.player import utils
+
+    current = _current_pack_data()
+    current.update(
+        {
+            "source_title": "Show.S05.1080p",
+            "pack_type": "season",
+            "pack_seasons": [5],
+            "tv_data": {"season": 5, "episode": 50},
+        }
+    )
+
+    with patch.object(utils, "get_elementum_url", return_value=None):
         result = utils.build_elementum_pack_next_playback(
             current, {"season": 6, "episode": 1}
         )

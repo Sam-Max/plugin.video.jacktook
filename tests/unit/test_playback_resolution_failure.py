@@ -229,11 +229,14 @@ def test_normal_playback_uses_pending_kodi_resolution(monkeypatch):
 
     list_item = MagicMock()
 
-    with patch.object(player_module, "setResolvedUrl") as set_resolved:
+    with (
+        patch.object(player_module, "setResolvedUrl") as set_resolved,
+        patch.object(player_module, "get_addon_handle", return_value=7),
+    ):
         JacktookPLayer.play_video(player, list_item)
 
     set_resolved.assert_called_once_with(
-        player_module.ADDON_HANDLE,
+        7,
         True,
         list_item,
     )

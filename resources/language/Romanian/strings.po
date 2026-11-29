@@ -503,6 +503,19 @@ msgstr "Autorizează addon-ul să acceseze contul Offcloud."
 msgctxt "#30952"
 msgid "Revoke Offcloud account access."
 msgstr "Revocă accesul contului Offcloud."
+
+msgctxt "#30953"
+msgid "Select subtitle addons"
+msgstr "Selectează suplimentele pentru subtitrări"
+
+msgctxt "#30954"
+msgid "Choose which installed Stremio addons to query for subtitles."
+msgstr "Alege suplimentele Stremio instalate care vor fi interogate pentru subtitrări."
+
+msgctxt "#30955"
+msgid "No subtitle-capable addons found."
+msgstr "Nu s-au găsit suplimente care acceptă subtitrări."
+
 msgctxt "#30728"
 msgid "Seeds"
 msgstr "Seederi"
@@ -914,6 +927,118 @@ msgstr "Activează sau dezactivează scrobbling-ul Trakt și reluarea de la ulti
 msgctxt "#30937"
 msgid "Clear cached Trakt data and force Jacktook to fetch fresh Trakt results the next time you open a Trakt view."
 msgstr "Șterge datele Trakt din cache și forțează actualizarea la următoarea deschidere."
+
+msgctxt "#90970"
+msgid "Simkl Configuration"
+msgstr "Configurare Simkl"
+
+msgctxt "#90971"
+msgid "Enable Simkl"
+msgstr "Activează Simkl"
+
+msgctxt "#90972"
+msgid "Enable Simkl account integration."
+msgstr "Activează integrarea contului Simkl."
+
+msgctxt "#90973"
+msgid "Advanced Simkl Client ID Override"
+msgstr "Suprascriere avansată a ID-ului client Simkl"
+
+msgctxt "#90974"
+msgid "Optional. Leave empty to use Jacktook's built-in Simkl application."
+msgstr "Opțional. Lasă câmpul gol pentru a utiliza aplicația Simkl integrată în Jacktook."
+
+msgctxt "#90975"
+msgid "Authorize Simkl"
+msgstr "Autorizează Simkl"
+
+msgctxt "#90976"
+msgid "Link your Simkl account using PIN authorization."
+msgstr "Conectează contul Simkl folosind autorizarea prin PIN."
+
+msgctxt "#90977"
+msgid "Reset Simkl Authorization"
+msgstr "Resetează autorizarea Simkl"
+
+msgctxt "#90978"
+msgid "Remove the saved Simkl access token from Jacktook."
+msgstr "Elimină din Jacktook tokenul de acces Simkl salvat."
+
+msgctxt "#90979"
+msgid "Enable Simkl Scrobbling"
+msgstr "Activează scrobbling-ul Simkl"
+
+msgctxt "#90980"
+msgid "Send movie and TV episode playback start, pause, resume, and stop events to Simkl."
+msgstr "Trimite către Simkl evenimentele de pornire, pauză, reluare și oprire a redării filmelor și episoadelor TV."
+
+msgctxt "#90981"
+msgid "Simkl Library"
+msgstr "Biblioteca Simkl"
+
+msgctxt "#90983"
+msgid "Plan to Watch"
+msgstr "De vizionat"
+
+msgctxt "#90984"
+msgid "Watching"
+msgstr "În curs de vizionare"
+
+msgctxt "#90985"
+msgid "Completed"
+msgstr "Finalizat"
+
+msgctxt "#90986"
+msgid "On Hold"
+msgstr "În așteptare"
+
+msgctxt "#90987"
+msgid "Dropped"
+msgstr "Abandonat"
+
+msgctxt "#90988"
+msgid "Move to %s"
+msgstr "Mută la %s"
+
+msgctxt "#90989"
+msgid "Simkl status updated."
+msgstr "Starea Simkl a fost actualizată."
+
+msgctxt "#90990"
+msgid "Unable to update Simkl status."
+msgstr "Nu s-a putut actualiza starea Simkl."
+
+msgctxt "#90991"
+msgid "Mark as Watched on Simkl"
+msgstr "Marchează ca vizionat pe Simkl"
+
+msgctxt "#90992"
+msgid "Mark as Unwatched on Simkl"
+msgstr "Marchează ca nevizionat pe Simkl"
+
+msgctxt "#90993"
+msgid "Remove Movie from Simkl?"
+msgstr "Elimini filmul din Simkl?"
+
+msgctxt "#90994"
+msgid "Removing a movie from its Simkl watch history also removes it from your Simkl library. Continue?"
+msgstr "Eliminarea unui film din istoricul de vizionare Simkl îl elimină și din biblioteca Simkl. Continui?"
+
+msgctxt "#90995"
+msgid "Simkl watch history updated."
+msgstr "Istoricul de vizionare Simkl a fost actualizat."
+
+msgctxt "#90996"
+msgid "Unable to update Simkl watch history."
+msgstr "Nu s-a putut actualiza istoricul de vizionare Simkl."
+
+msgctxt "#90997"
+msgid "Enable and authorize Simkl in settings to access your library."
+msgstr "Activează și autorizează Simkl din setări pentru a accesa biblioteca."
+
+msgctxt "#90998"
+msgid "Enable and authorize Trakt in settings to access your library."
+msgstr "Activează și autorizează Trakt din setări pentru a accesa biblioteca."
 
 msgctxt "#40000"
 msgid "Arabic (United Arab Emirates)"
@@ -2212,8 +2337,8 @@ msgid "Check availability of addons and show only reachable ones"
 msgstr "Verifică disponibilitatea add-on-urilor și afișează doar cele accesibile"
 
 msgctxt "#90164"
-msgid "Skip Intro / Recap"
-msgstr "Omite intro / recapitulare"
+msgid "Skip Intro / Recap / Ending"
+msgstr "Omite intro / recapitulare / final"
 
 msgctxt "#90165"
 msgid "Enable Skip Intro"
@@ -2228,8 +2353,20 @@ msgid "Auto-skip"
 msgstr "Omite automat"
 
 msgctxt "#90168"
-msgid "Automatically skip intros and recaps without showing the button"
-msgstr "Omite automat intro-urile și rezumatele, fără afișarea butonului."
+msgid "Automatically skip intros, recaps and endings without showing the button"
+msgstr "Omite automat intro-urile, rezumatele și finalurile, fără afișarea butonului."
+
+msgctxt "#90169"
+msgid "Skip Ending"
+msgstr "Omite finalul"
+
+msgctxt "#90170"
+msgid "Enable Skip Ending"
+msgstr "Activează omiterea finalului"
+
+msgctxt "#90184"
+msgid "Detect and offer to skip the ending (credits) during playback"
+msgstr "Detectează și oferă opțiunea de a sări peste final (genericul de final) în timpul redării."
 
 msgctxt "#90160"
 msgid "Skip Intro"
@@ -4103,10 +4240,6 @@ msgctxt "#90736"
 msgid "Edit title"
 msgstr "Editează titlul"
 
-msgctxt "#90512"
-msgid "Season"
-msgstr "Sezon"
-
 msgctxt "#90737"
 msgid "Invalid season"
 msgstr "Sezon invalid"
@@ -4309,7 +4442,7 @@ msgstr "Pornire"
 
 msgctxt "#90784"
 msgid "Auto-start Jacktook on Kodi boot"
-msgstr "Pornire automată Jacktook la boot-ul Kodi"
+msgstr "Pornire automată Jacktook la pornirea Kodi"
 
 msgctxt "#90785"
 msgid "Automatically open Jacktook when Kodi starts"
@@ -4451,6 +4584,66 @@ msgctxt "#90819"
 msgid "Rename Stremio add-on"
 msgstr "Redenumește addonul Stremio"
 
+msgctxt "#90820"
+msgid "Enter add-on alias."
+msgstr "Introdu aliasul suplimentului."
+
+msgctxt "#90821"
+msgid "Stremio alias"
+msgstr "Alias Stremio"
+
+msgctxt "#90822"
+msgid "Alias saved."
+msgstr "Alias salvat."
+
+msgctxt "#90823"
+msgid "Alias cleared."
+msgstr "Alias șters."
+
+msgctxt "#90825"
+msgid "Select catalog"
+msgstr "Selectează catalogul"
+
+msgctxt "#90826"
+msgid "Enter catalog alias."
+msgstr "Introdu aliasul catalogului"
+
+msgctxt "#90829"
+msgid "Edit"
+msgstr "Editează"
+
+msgctxt "#90830"
+msgid "Clear"
+msgstr "Șterge"
+
+msgctxt "#90831"
+msgid "This item already has an alias. Do you want to clear it?"
+msgstr "Acest element are deja un alias. Vrei să îl ștergi?"
+
+msgctxt "#90836"
+msgid "Configure Stremio Addon"
+msgstr "Configurează suplimentul Stremio"
+
+msgctxt "#90837"
+msgid "This addon does not expose a standard configuration URL."
+msgstr "Acest supliment nu oferă un URL standard pentru configurare."
+
+msgctxt "#90838"
+msgid "Unable to import the configured manifest. Check the HTTPS manifest URL and try again."
+msgstr "Nu s-a putut importa manifestul configurat. Verifică URL-ul HTTPS al manifestului și încearcă din nou."
+
+msgctxt "#90839"
+msgid "Unable to save the configured addon."
+msgstr "Nu s-a putut salva add-on-ul configurat."
+
+msgctxt "#90840"
+msgid "Unable to open the external configurator."
+msgstr "Nu s-a putut deschide configuratorul extern."
+
+msgctxt "#90841"
+msgid "Open the official addon configurator, then import its configured manifest URL as a custom addon."
+msgstr "Deschide configuratorul oficial al suplimentului, apoi importă URL-ul manifestului configurat ca supliment personalizat."
+
 msgctxt "#90824"
 msgid "Rename Stremio catalog"
 msgstr "Redenumește catalogul Stremio"
@@ -4485,7 +4678,7 @@ msgstr "Magneto"
 
 msgctxt "#90301"
 msgid "Enable external scraper module integration."
-msgstr "Enable external scraper module integration."
+msgstr "Activează integrarea modulului extern de căutare a torrentelor."
 
 msgctxt "#90302"
 msgid "Choose External Scraper Module"
@@ -4512,16 +4705,340 @@ msgid "Open the settings for the selected external scraper module."
 msgstr "Deschide setările pentru modulul scraper extern selectat."
 msgctxt "#30956"
 msgid "Use integrated OpenSubtitles"
-msgstr ""
+msgstr "Folosește OpenSubtitles integrat"
 
 msgctxt "#30957"
 msgid "Queries the integrated OpenSubtitles service with the current video ID and, when available, filename, size, and video hash. Disable this to prevent those requests."
-msgstr ""
+msgstr "Interoghează serviciul OpenSubtitles integrat folosind ID-ul videoclipului curent și dacă sunt disponibile, numele fișierului, mărimea și hash-ul video. Dezactivează această opțiune pentru a împiedica aceste solicitări."
+
+msgctxt "#90958"
+msgid "Yamtrack"
+msgstr "Yamtrack"
+
+msgctxt "#90959"
+msgid "Sync completed playback to Yamtrack"
+msgstr "Sincronizează redările finalizate cu Yamtrack"
+
+msgctxt "#90960"
+msgid "Yamtrack base URL"
+msgstr "URL de bază Yamtrack"
+
+msgctxt "#90961"
+msgid "Yamtrack webhook token"
+msgstr "Token webhook Yamtrack"
 
 msgctxt "#90962"
 msgid "MDbList"
 msgstr "MDbList"
 
+msgctxt "#90963"
+msgid "Uncategorized"
+msgstr "Fără categorie"
+
 msgctxt "#90964"
 msgid "The installed version is newer than the version published in the repository."
-msgstr "Versiunea instalată este mai nouă decât versiunea publicată în depozit."
+msgstr "Versiunea instalată este mai nouă decât versiunea publicată în repozitoriu."
+
+msgctxt "#90999"
+msgid "Clear Continue Watching"
+msgstr "Golește continuarea vizionării"
+
+msgctxt "#91001"
+msgid "Continue Watching cleared"
+msgstr "Continuarea vizionării a fost ștearsă"
+
+msgctxt "#91002"
+msgid "Nuvio: Account"
+msgstr "Nuvio: Cont"
+
+msgctxt "#91003"
+msgid "Enable"
+msgstr "Activează"
+
+msgctxt "#91005"
+msgid "Connect Nuvio with QR Code"
+msgstr "Conectează Nuvio cu cod QR"
+
+msgctxt "#91004"
+msgid "Push your Jacktook movie and TV episode watch progress to Nuvio when playback stops."
+msgstr "Trimite progresul de vizionare pentru filmele și episoadele TV din Jacktook către Nuvio când redarea se oprește."
+
+msgctxt "#91006"
+msgid "Scan the QR code with a signed-in Nuvio device, then select the profile that receives watch-progress updates."
+msgstr "Scanează codul QR cu un dispozitiv conectat la Nuvio, apoi selectează profilul care primește actualizările progresului de vizionare."
+
+msgctxt "#91007"
+msgid "Sign Out of Nuvio"
+msgstr "Deconectare din Nuvio"
+
+msgctxt "#91008"
+msgid "Remove the saved Nuvio session and selected profile from Jacktook."
+msgstr "Elimină din Jacktook sesiunea Nuvio salvată și profilul selectat."
+
+msgctxt "#91009"
+msgid "Nuvio connection cancelled."
+msgstr "Conexiunea la Nuvio a fost anulată."
+
+msgctxt "#91010"
+msgid "Nuvio authorization expired. Start the QR connection again."
+msgstr "Autorizarea Nuvio a expirat. Pornește din nou conexiunea QR."
+
+msgctxt "#91011"
+msgid "Nuvio authorization was already used or cancelled. Start the QR connection again."
+msgstr "Autorizarea Nuvio a fost deja utilizată sau anulată. Pornește din nou conexiunea QR."
+
+msgctxt "#91012"
+msgid "Nuvio could not start QR authorization. Please try again."
+msgstr "Nuvio nu a putut porni autorizarea QR. Încearcă din nou."
+
+msgctxt "#91013"
+msgid "Nuvio authorization check failed. Please try again."
+msgstr "Verificarea autorizării Nuvio a eșuat. Încearcă din nou."
+
+msgctxt "#91014"
+msgid "Nuvio authorization exchange failed. Please try again."
+msgstr "Schimbul de autorizare Nuvio a eșuat. Încearcă din nou."
+
+msgctxt "#91015"
+msgid "Unable to load Nuvio profiles. Please try again."
+msgstr "Profilurile Nuvio nu au putut fi încărcate. Încearcă din nou."
+
+msgctxt "#91016"
+msgid "Nuvio watch-progress sync connected."
+msgstr "Sincronizarea progresului de vizionare Nuvio este conectată."
+
+msgctxt "#91017"
+msgid "Choose Nuvio profile"
+msgstr "Alege profilul Nuvio"
+
+msgctxt "#91018"
+msgid "Nuvio: Addons Management"
+msgstr "Nuvio: Gestionarea addonurilor"
+
+msgctxt "#91019"
+msgid "Select Nuvio Addons"
+msgstr "Selectați suplimentele Nuvio"
+
+msgctxt "#91020"
+msgid "Select the enabled Nuvio addons to use for stream searches."
+msgstr "Selectați suplimentele Nuvio activate pentru a le utiliza la căutările de fluxuri."
+
+msgctxt "#91021"
+msgid "No usable Nuvio addons are available."
+msgstr "Nu sunt disponibile suplimente Nuvio utilizabile."
+
+msgctxt "#91022"
+msgid "Nuvio addons could not be loaded. Your saved selection was not changed."
+msgstr "Suplimentele Nuvio nu au putut fi încărcate. Selecția salvată nu a fost modificată."
+
+msgctxt "#91023"
+msgid "Nuvio: Watch Progress"
+msgstr "Nuvio: Progresul vizionării"
+
+msgctxt "#91024"
+msgid "Nuvio: Watch History"
+msgstr "Nuvio: Istoricul vizionării"
+
+msgctxt "#91025"
+msgid "No Nuvio watch progress available."
+msgstr "Nu este disponibil progresul de vizionare Nuvio."
+
+msgctxt "#91026"
+msgid "No Nuvio watch history available."
+msgstr "Nu este disponibil istoricul de vizionare Nuvio."
+
+msgctxt "#91027"
+msgid "Remove from Nuvio"
+msgstr "Elimină din Nuvio"
+
+msgctxt "#91028"
+msgid "Removed from Nuvio Continue Watching"
+msgstr "Eliminat din Nuvio Continuă vizionarea"
+
+msgctxt "#91029"
+msgid "Could not remove Nuvio watch progress."
+msgstr "Progresul de vizionare Nuvio nu a putut fi eliminat."
+
+msgctxt "#91030"
+msgid "Despre"
+msgstr "Despre"
+
+msgctxt "#91031"
+msgid "Version"
+msgstr "Versiune"
+
+msgctxt "#91032"
+msgid "My Nuvio Movies"
+msgstr "Filmele mele Nuvio"
+
+msgctxt "#91033"
+msgid "My Nuvio Shows"
+msgstr "Serialele mele Nuvio"
+
+msgctxt "#91034"
+msgid "No Nuvio library items available."
+msgstr "Nu sunt disponibile elemente din biblioteca Nuvio."
+
+msgctxt "#91035"
+msgid "Nuvio: Library Sync"
+msgstr "Nuvio: Sincronizarea bibliotecii"
+
+msgctxt "#91036"
+msgid "Sync interval (minutes)"
+msgstr "Interval de sincronizare (minute)"
+
+msgctxt "#91037"
+msgid "How often Nuvio library changes are pulled, in minutes (minimum 1)."
+msgstr "Cât de des sunt preluate modificările bibliotecii Nuvio, în minute (minimum 1)."
+
+msgctxt "#91038"
+msgid "Nuvio"
+msgstr "Nuvio"
+
+msgctxt "#91039"
+msgid "Add to Nuvio Library"
+msgstr "Adaugă în biblioteca Nuvio"
+
+msgctxt "#91040"
+msgid "Remove from Nuvio Library"
+msgstr "Elimină din biblioteca Nuvio"
+
+msgctxt "#91041"
+msgid "Added to Nuvio Library"
+msgstr "Adăugat în biblioteca Nuvio"
+
+msgctxt "#91042"
+msgid "Removed from Nuvio Library"
+msgstr "Eliminat din biblioteca Nuvio"
+
+msgctxt "#91043"
+msgid "Could not update the Nuvio library."
+msgstr "Biblioteca Nuvio nu a putut fi actualizată."
+
+msgctxt "#91044"
+msgid "Mark as Watched on Nuvio"
+msgstr "Marchează ca vizionat pe Nuvio"
+
+msgctxt "#91045"
+msgid "Mark as Unwatched on Nuvio"
+msgstr "Marchează ca nevizionat pe Nuvio"
+
+msgctxt "#91046"
+msgid "Marked as watched on Nuvio."
+msgstr "Marcat ca vizionat pe Nuvio."
+
+msgctxt "#91047"
+msgid "Removed from Nuvio history."
+msgstr "Eliminat din istoricul Nuvio."
+
+msgctxt "#91048"
+msgid "Could not update Nuvio history."
+msgstr "Istoricul Nuvio nu a putut fi actualizat."
+
+msgctxt "#91049"
+msgid "Remove from Nuvio History?"
+msgstr "Elimini din istoricul Nuvio?"
+
+msgctxt "#91050"
+msgid "This removes the item from your Nuvio watch history. Continue?"
+msgstr "Aceasta elimină elementul din istoricul tău de vizionare Nuvio. Continui?"
+
+msgctxt "#91051"
+msgid "Colecții"
+msgstr "Colecții"
+
+msgctxt "#91052"
+msgid "Nu există colecții Nuvio disponibile."
+msgstr "Nu există colecții Nuvio disponibile."
+
+msgctxt "#91053"
+msgid "Supliment neinstalat"
+msgstr "Supliment neinstalat"
+
+msgctxt "#91054"
+msgid "Suplimentul acestui catalog nu este instalat în Nuvio."
+msgstr "Suplimentul acestui catalog nu este instalat în Nuvio."
+
+msgctxt "#91055"
+msgid "Această sursă de colecție nu este încă acceptată."
+msgstr "Această sursă de colecție nu este încă acceptată."
+
+msgctxt "#91056"
+msgid "Nu s-au găsit rezultate."
+msgstr "Nu s-au găsit rezultate."
+
+msgctxt "#91060"
+msgid "Anime"
+msgstr "Anime"
+
+msgctxt "#91061"
+msgid "Anime title language"
+msgstr "Limba titlurilor anime"
+
+msgctxt "#91062"
+msgid "Preferred language for anime titles."
+msgstr "Limba preferată pentru titlurile anime."
+
+msgctxt "#91063"
+msgid "Romaji"
+msgstr "Romaji"
+
+msgctxt "#91058"
+msgid "Installing %s. Try playback again once it finishes."
+msgstr "Se instalează %s. Încercați să redați din nou după finalizarea instalării."
+
+msgctxt "#91059"
+msgid "Playback could not be started. Check that your torrent client addon is installed and enabled."
+msgstr "Redarea nu a putut fi pornită. Verificați dacă extensia clientului de torrente este instalată și activată."
+
+msgctxt "#91064"
+msgid "Torznab Search"
+msgstr "Căutare Torznab"
+
+msgctxt "#91065"
+msgid "Search Torznab"
+msgstr "Caută Torznab"
+
+msgctxt "#91066"
+msgid "No results found."
+msgstr "Nu s-au găsit rezultate."
+
+msgctxt "#91067"
+msgid "Torznab search is disabled. Enable it in TorrServer settings."
+msgstr "Căutarea Torznab este dezactivată. Activați-o în setările TorrServer."
+
+msgctxt "#91068"
+msgid "Clear search cache"
+msgstr "Golește memoria cache a căutărilor"
+
+msgctxt "#91069"
+msgid "Remove cached torrent search results so the next search queries the indexers again."
+msgstr "Șterge rezultatele căutărilor salvate, astfel încât următoarea căutare să interogheze din nou indexerii."
+
+msgctxt "#91070"
+msgid "Search cache cleared"
+msgstr "Memoria cache a căutărilor a fost golită"
+
+msgctxt "#91071"
+msgid "Show bitrate on pause"
+msgstr "Afișează bitrate-ul la pauză"
+
+msgctxt "#91072"
+msgid "While playback is paused, show the average video bitrate and stream details on screen."
+msgstr "Când redarea este în pauză, afișează pe ecran bitrate-ul mediu al videoclipului și detaliile fluxului."
+
+msgctxt "#91073"
+msgid "Bitrate"
+msgstr "Bitrate"
+
+msgctxt "#91074"
+msgid "Audio"
+msgstr "Audio"
+
+msgctxt "#91075"
+msgid "Show IMDb ratings"
+msgstr "Afișează evaluările IMDb"
+
+msgctxt "#91076"
+msgid "Show IMDb ratings instead of TMDB scores in movie and TV show lists and on the details screen. Ratings are cached for 24 hours."
+msgstr "Afișează evaluările IMDb în locul scorurilor TMDB în listele de filme și seriale și în ecranul de detalii. Evaluările sunt păstrate în cache 24 de ore."

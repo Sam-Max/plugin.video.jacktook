@@ -1,8 +1,7 @@
 import copy
 import threading
-import time
-from datetime import datetime
-from typing import Any, Dict, List, Optional, cast
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional, Tuple, cast
 
 from lib.api.debrid.base import ProviderException
 from lib.api.debrid.realdebrid import RealDebrid
@@ -34,8 +33,27 @@ class LinkNotFoundError(Exception):
 
 
 class RealDebridHelper:
+    # GET /torrents returns 100 entries by default and 5000 at most, so a single
+    # call silently truncates larger accounts.
+    CACHED_TORRENT_PAGE_SIZE: int = 1000
+    CACHED_TORRENT_MAX_PAGES: int = 10
+
     def __init__(self) -> None:
         self.client = RealDebrid(token=str(get_setting("real_debrid_token", "")))
+
+    def _iter_user_torrents(self) -> List[Dict[str, Any]]:
+        """Collects the user's torrents across pages, stopping after the last one."""
+        collected: List[Dict[str, Any]] = []
+        for page in range(1, self.CACHED_TORRENT_MAX_PAGES + 1):
+            batch = self.client.get_user_torrent_list(
+                page=page, limit=self.CACHED_TORRENT_PAGE_SIZE
+            )
+            if not isinstance(batch, list) or not batch:
+                break
+            collected.extend(item for item in batch if isinstance(item, dict))
+            if len(batch) < self.CACHED_TORRENT_PAGE_SIZE:
+                break
+        return collected
 
     def check_cached(
         self,
@@ -46,10 +64,14 @@ class RealDebridHelper:
         dialog: object,
         lock: threading.Lock,
     ) -> None:
-        # Checks if torrents are cached in Real-Debrid.
-        torr_available = self.client.get_user_torrent_list()
+        # Checks if torrents are cached in Real-Debrid. GET /torrents is paginated,
+        # so walk every page instead of trusting the first one only.
+        # Only finished torrents are instant-available; a torrent still in
+        # magnet_conversion/queued/downloading/error/... is not cached.
         torr_available_hashes = [
-            t.get("hash") for t in torr_available if isinstance(t, dict) and t.get("hash")
+            t["hash"]
+            for t in self._iter_user_torrents()
+            if t.get("status") == "downloaded" and t.get("hash")
         ]
 
         for res in copy.deepcopy(results):
@@ -168,8 +190,11 @@ class RealDebridHelper:
             return url
 
         # --- Single-file torrent ---
+        # `links` maps positionally onto the files Real-Debrid selected, so a single
+        # link means one selected file - not that files[0] is that file.
         if len(links) == 1:
-            single_file = files[0] if files else {}
+            selected = [f for f in files if f.get("selected") == 1]
+            single_file = selected[0] if selected else {}
             ensure_direct_playable_file_for_provider(get_file_name(single_file), "Real-Debrid")
             data["url"] = create_download_for_link(links[0])
             return data
@@ -180,13 +205,18 @@ class RealDebridHelper:
             season = tv_data.get("season")
             episode = tv_data.get("episode")
 
-            possible_matches = filter_debrid_episode(files, episode_num=episode, season_num=season)
+            possible_matches = filter_debrid_episode(
+                files,
+                episode_num=episode,
+                season_num=season,
+                extra_episode_nums=(tv_data.get("anime_episode"),),
+            )
             if not possible_matches:
                 raise ProviderException("No matching episode found in torrent.")
 
             match_file = next((f for f in possible_matches if f.get("selected") == 1), None)
             if not match_file:
-                raise ValueError("File is not cached")
+                raise ProviderException("File is not cached")
 
             ensure_direct_playable_file_for_provider(get_file_name(match_file), "Real-Debrid")
 
@@ -224,7 +254,21 @@ class RealDebridHelper:
         torrent_info = self.client.get_torrent_info(torrent_id)
         links = torrent_info.get("links", [])
 
-        response = self.client.create_download_link(links[file_position])
+        # The cached pack index can go stale when file selection changes, so
+        # validate it instead of trusting it as a list subscript.
+        try:
+            position = int(file_position)
+        except (TypeError, ValueError) as exc:
+            raise ProviderException(
+                "Could not map the selected pack file to a Real-Debrid link."
+            ) from exc
+
+        if not isinstance(links, list) or not 0 <= position < len(links):
+            raise ProviderException(
+                "The selected pack file is no longer available in this torrent."
+            )
+
+        response = self.client.create_download_link(links[position])
         url = response.get("download")
         if not url:
             raise ProviderException("Failed to retrieve download link")
@@ -248,7 +292,8 @@ class RealDebridHelper:
             raise ProviderException("No files on the current source")
 
         torr_items = [item for item in torrent_files if item["selected"] == 1]
-        files = [(item["id"], item["path"].split("/", 1)[1]) for item in torr_items]
+        # The documented path starts with "/"; stay safe when it does not.
+        files = [(item["id"], item["path"].split("/", 1)[-1]) for item in torr_items]
 
         info = {"torrent_id": torr_info["id"], "files": files}
         set_cached(info, info_hash)
@@ -259,17 +304,31 @@ class RealDebridHelper:
         user = self.client.get_user()
         expiration = user["expiration"]
 
-        try:
-            expires = datetime.strptime(expiration, "%Y-%m-%dT%H:%M:%S.%fZ")
-        except ValueError:
-            expires = datetime(*(time.strptime(expiration, "%Y-%m-%dT%H:%M:%S.%fZ")[0:6]))
+        # Real-Debrid may return the expiration with or without fractional
+        # seconds; try both before degrading gracefully.
+        expires = None
+        for date_format in ("%Y-%m-%dT%H:%M:%S.%fZ", "%Y-%m-%dT%H:%M:%SZ"):
+            try:
+                # RD timestamps carry a trailing Z, so anchor them explicitly.
+                expires = datetime.strptime(expiration, date_format).replace(tzinfo=timezone.utc)
+                break
+            except ValueError:
+                continue
 
-        days_remaining = (expires - datetime.today()).days
+        if expires is not None:
+            days_remaining: Any = (expires - datetime.now(timezone.utc)).days
+            # Keep the UTC wall-clock display without the "+00:00" suffix.
+            expires_display: Any = expires.replace(tzinfo=None)
+        else:
+            kodilog(f"RealDebridHelper.get_info: could not parse expiration {expiration!r}")
+            days_remaining = "Unknown"
+            expires_display = expiration
+
         body = [
             f"[B]Account:[/B] {user['email']}",
             f"[B]Username:[/B] {user['username']}",
             f"[B]Status:[/B] {user['type'].capitalize()}",
-            f"[B]Expires:[/B] {expires}",
+            f"[B]Expires:[/B] {expires_display}",
             f"[B]Days Remaining:[/B] {days_remaining}",
             f"[B]Fidelity Points:[/B] {user['points']}",
         ]
@@ -279,18 +338,58 @@ class RealDebridHelper:
         """Ensures Real-Debrid does not exceed active torrent limit."""
         active_count = self.client.get_torrent_active_count()
 
-        if active_count.get("nb", 0) >= active_count.get("limit", 0):
-            hashes = active_count.get("list", [])
-            if hashes:
-                torrents = self.client.get_user_torrent_list()
-                torrent_info = next(
-                    (
-                        item
-                        for item in torrents
-                        if isinstance(item, dict) and item.get("hash", "") == hashes[0]
-                    ),
-                    None,
-                )
+        if not isinstance(active_count, dict):
+            kodilog("RealDebridHelper.check_max_active_count: malformed active count response")
+            return
 
-                if torrent_info:
-                    self.client.delete_torrent(torrent_info.get("id"))
+        try:
+            nb = int(active_count.get("nb", 0))
+            limit = int(active_count.get("limit", 0))
+        except (TypeError, ValueError):
+            kodilog("RealDebridHelper.check_max_active_count: malformed active count response")
+            return
+
+        # Only act at the boundary; never make torrent addition fail harder.
+        if limit <= 0 or nb < limit:
+            return
+
+        torrents = self.client.get_user_torrent_list(filter="active")
+        if not isinstance(torrents, list) or not torrents:
+            kodilog("RealDebridHelper.check_max_active_count: no active torrents to delete")
+            return
+
+        dated_torrents: List[Tuple[datetime, Dict]] = []
+        for torrent in torrents:
+            if not isinstance(torrent, dict):
+                continue
+            added = self._parse_torrent_added(torrent)
+            if added is not None:
+                dated_torrents.append((added, torrent))
+        if not dated_torrents:
+            kodilog(
+                "RealDebridHelper.check_max_active_count: active torrents "
+                "have no parsable 'added' date"
+            )
+            return
+
+        oldest = min(dated_torrents, key=lambda item: item[0])[1]
+        torrent_id = oldest.get("id")
+        if torrent_id is None:
+            kodilog("RealDebridHelper.check_max_active_count: oldest active torrent has no id")
+            return
+
+        # One deletion frees one slot.
+        self.client.delete_torrent(torrent_id)
+
+    @staticmethod
+    def _parse_torrent_added(torrent: Dict) -> Optional[datetime]:
+        """Parses a torrent 'added' ISO-8601 date, returning None when unparsable."""
+        added = torrent.get("added")
+        if not added:
+            return None
+        for date_format in ("%Y-%m-%dT%H:%M:%S.%fZ", "%Y-%m-%dT%H:%M:%SZ"):
+            try:
+                return datetime.strptime(added, date_format)
+            except ValueError:
+                continue
+        return None

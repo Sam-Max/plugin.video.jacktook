@@ -5,15 +5,18 @@ import pytest
 
 from lib.utils.general.utils import (
     TMDB_IMAGE_SIZES,
+    _set_rating,
+    _set_rpdb_poster,
     add_next_button,
     build_media_metadata,
+    cache_results,
     extract_publish_date,
     extract_release_group,
     format_season_episode,
-    cache_results,
     get_cached_results,
     get_image_size,
     get_random_color,
+    get_rpdb_list_poster,
     get_rpdb_poster,
     info_hash_to_magnet,
     is_magnet_link,
@@ -22,6 +25,7 @@ from lib.utils.general.utils import (
     normalize_tv_data,
     set_listitem_artwork,
     supported_video_extensions,
+    tmdb_url,
     unicode_flag_to_country_code,
 )
 
@@ -163,6 +167,48 @@ def test_episode_result_cache_keys_include_season_and_preserve_movie_key():
     assert get_cached.call_args_list[1].kwargs["params"] == (2, 1, "index", "scope")
 
 
+def test_get_cached_results_normalizes_stale_dict_guid():
+    from lib.domain.torrent import TorrentStream
+
+    stale = TorrentStream(title="Dune", guid={"@isPermaLink": "false", "#text": "abc123"})
+    with (
+        patch("lib.utils.general.utils.is_cache_enabled", return_value=True),
+        patch("lib.utils.general.utils.get_cached", return_value=[stale]),
+    ):
+        results = get_cached_results("Dune", "movies", "movie", 0, 0)
+
+    assert results[0].guid == "abc123"
+
+
+def test_get_cached_results_skips_cache_when_disabled():
+    with (
+        patch("lib.utils.general.utils.is_cache_enabled", return_value=False),
+        patch("lib.utils.general.utils.get_cached") as get_cached,
+    ):
+        assert get_cached_results("Dune", "movies", "movie", 0, 0) is None
+
+    get_cached.assert_not_called()
+
+
+def test_clear_search_results_cache_targets_search_and_autoscrape_keys():
+    from lib.db.cached import _like_regex
+    from lib.utils.general.utils import cache_results, clear_search_results_cache
+
+    with patch("lib.utils.general.utils.set_cached") as set_cached:
+        cache_results([], "Dune", "movies", "movie", 0, 0, cache_scope="s")
+        cache_results([], "Show", "tv", "tv", 1, 2, cache_scope="s")
+    keys = [f"{c.args[1]}|{c.kwargs['params']}" for c in set_cached.call_args_list]
+
+    with patch("lib.utils.general.utils.cache") as cache:
+        clear_search_results_cache()
+    patterns = [call.args[0] for call in cache.delete_like.call_args_list]
+
+    assert patterns == ["%'index'%", "as_results:%"]
+    assert all(any(_like_regex(pattern).match(k) for pattern in patterns) for k in keys)
+    assert _like_regex(patterns[1]).match("as_results:123_1_2")
+    assert not any(_like_regex(pattern).match("stremio_addons") for pattern in patterns)
+
+
 def test_normalize_tv_data_keeps_decoded_episode_name_stable():
     normalized = normalize_tv_data({"name": "The Scales & the Sword", "season": 2, "episode": 3})
 
@@ -183,7 +229,7 @@ class TestGetImageSize:
     )
     def test_maps_setting_to_tier(self, setting_value, expected_sizes):
         with patch("lib.utils.general.utils.get_setting_fresh", return_value=setting_value):
-            for image_type in ("poster", "thumb", "profile", "fanart"):
+            for image_type in ("poster", "thumb", "profile", "fanart", "still"):
                 assert get_image_size(image_type) == expected_sizes[image_type]
 
     def test_invalid_setting_defaults_to_high(self):
@@ -252,6 +298,87 @@ class TestSetListitemArtwork:
         art_call = item.setArt.call_args
         assert self._extract_url(art_call, "poster") == ""
         assert self._extract_url(art_call, "fanart") == ""
+
+    def test_episode_still_fills_poster_slot_before_fanart_fallback(self):
+        item = self._make_mock_item()
+        data = {"still_path": "/still.jpg"}
+        fanart_data = {"poster": "https://assets.fanart.tv/showposter.jpg"}
+        with patch("lib.utils.general.utils.get_setting_fresh", return_value="2"):
+            set_listitem_artwork(item, data, fanart_data)
+
+        art_call = item.setArt.call_args
+        poster = self._extract_url(art_call, "poster")
+        thumb = self._extract_url(art_call, "thumb")
+        fanart = self._extract_url(art_call, "fanart")
+        icon = self._extract_url(art_call, "icon")
+        assert "/still.jpg" in poster
+        assert "/still.jpg" in thumb
+        assert "/still.jpg" in fanart
+        assert icon == thumb
+
+    def test_episode_still_preferred_over_fanart_show_poster_fallback(self):
+        item = self._make_mock_item()
+        data = {"still_path": "/still.jpg"}
+        fanart_data = {"poster": "https://assets.fanart.tv/showposter.jpg"}
+        with patch("lib.utils.general.utils.get_setting_fresh", return_value="2"):
+            set_listitem_artwork(item, data, fanart_data)
+
+        poster = self._extract_url(item.setArt.call_args, "poster")
+        assert poster == "https://image.tmdb.org/t/p/original/still.jpg"
+        assert poster != "https://assets.fanart.tv/showposter.jpg"
+
+    @pytest.mark.parametrize(
+        "setting_value, still_size",
+        [
+            ("0", "w185"),
+            ("1", "w300"),
+            ("2", "original"),
+            ("3", "original"),
+        ],
+    )
+    def test_episode_still_uses_documented_still_sizes(self, setting_value, still_size):
+        item = self._make_mock_item()
+        data = {"still_path": "/still.jpg"}
+        with patch("lib.utils.general.utils.get_setting_fresh", return_value=setting_value):
+            set_listitem_artwork(item, data, {})
+
+        art_call = item.setArt.call_args
+        for key in ("thumb", "fanart"):
+            url = self._extract_url(art_call, key)
+            assert f"/{still_size}/" in url
+            for off_spec_size in ("w342", "w780", "w1280"):
+                assert f"/{off_spec_size}/" not in url
+
+    def test_poster_path_wins_over_still_path_for_poster_slot(self):
+        item = self._make_mock_item()
+        data = {"poster_path": "/poster.jpg", "still_path": "/still.jpg"}
+        with patch("lib.utils.general.utils.get_setting_fresh", return_value="2"):
+            set_listitem_artwork(item, data, {})
+
+        art_call = item.setArt.call_args
+        poster = self._extract_url(art_call, "poster")
+        assert "/poster.jpg" in poster
+        assert "/w780/" in poster
+        assert "/still.jpg" not in poster
+        assert self._extract_url(art_call, "icon") == poster
+
+    def test_poster_path_wins_over_still_and_fanart_fallback_for_poster_slot(self):
+        item = self._make_mock_item()
+        data = {"poster_path": "/poster.jpg", "still_path": "/still.jpg"}
+        fanart_data = {"poster": "https://assets.fanart.tv/showposter.jpg"}
+        with patch("lib.utils.general.utils.get_setting_fresh", return_value="2"):
+            set_listitem_artwork(item, data, fanart_data)
+
+        poster = self._extract_url(item.setArt.call_args, "poster")
+        assert "/poster.jpg" in poster
+        assert "/still.jpg" not in poster
+        assert "assets.fanart.tv" not in poster
+
+
+def test_tmdb_url_uses_https_image_host():
+    assert tmdb_url("/poster.jpg", "w780") == "https://image.tmdb.org/t/p/w780/poster.jpg"
+    assert tmdb_url("", "w780") == ""
+    assert tmdb_url(None, "w780") == ""
 
 
 class TestGetRpdbPoster:
@@ -440,3 +567,102 @@ class TestBuildMediaMetadataRpdb:
                         metadata = build_media_metadata(ids, "movies")
                         mock_get_rpdb.assert_not_called()
                         assert "w780" in metadata["poster"]
+
+
+class TestRpdbListPoster:
+    @staticmethod
+    def _settings(enabled=True, api_key=""):
+        return lambda key, default=None: {
+            "rpdb_enabled": enabled,
+            "rpdb_api_key": api_key,
+        }.get(key, default)
+
+    def test_disabled_returns_empty(self):
+        with patch("lib.utils.general.utils.get_setting", side_effect=self._settings(False)):
+            assert get_rpdb_list_poster(1402, "tv") == ""
+
+    def test_free_key_is_used_without_a_personal_key(self):
+        with patch("lib.utils.general.utils.get_setting", side_effect=self._settings()):
+            assert get_rpdb_list_poster(1402, "tv") == (
+                "https://api.ratingposterdb.com/t0-free-rpdb/tmdb/poster-default/series-1402.jpg"
+            )
+
+    def test_personal_key_and_movie_kind(self):
+        with patch(
+            "lib.utils.general.utils.get_setting", side_effect=self._settings(api_key="t1-key")
+        ):
+            assert get_rpdb_list_poster(278, "movies") == (
+                "https://api.ratingposterdb.com/t1-key/tmdb/poster-default/movie-278.jpg"
+            )
+
+    @pytest.mark.parametrize("tmdb_id, mode", [(None, "tv"), (1402, "season"), (1402, "episode")])
+    def test_not_applicable_returns_empty(self, tmdb_id, mode):
+        with patch("lib.utils.general.utils.get_setting", side_effect=self._settings()):
+            assert get_rpdb_list_poster(tmdb_id, mode) == ""
+
+    def test_list_item_poster_is_replaced(self):
+        list_item = MagicMock()
+        with patch("lib.utils.general.utils.get_setting", side_effect=self._settings()):
+            _set_rpdb_poster(list_item, {"id": 278, "title": "Movie"}, "movies")
+        poster = "https://api.ratingposterdb.com/t0-free-rpdb/tmdb/poster-default/movie-278.jpg"
+        list_item.setArt.assert_called_once_with({"poster": poster})
+
+    def test_collection_keeps_its_poster(self):
+        list_item = MagicMock()
+        with patch("lib.utils.general.utils.get_setting", side_effect=self._settings()):
+            _set_rpdb_poster(list_item, {"id": 10, "name": "Collection"}, "movies")
+        list_item.setArt.assert_not_called()
+
+
+class TestSetRating:
+    @staticmethod
+    def _imdb(enabled):
+        return patch(
+            "lib.utils.general.utils.get_setting",
+            side_effect=lambda key, default=None: {"imdb_ratings_enabled": enabled}.get(
+                key, default
+            ),
+        )
+
+    def test_disabled_shows_tmdb_score_in_label2(self):
+        list_item, info_tag = MagicMock(), MagicMock()
+        data = {"id": 278, "title": "M", "vote_average": 8.12}
+        with self._imdb(False):
+            _set_rating(list_item, info_tag, data, "movies")
+        info_tag.setRating.assert_called_once_with(8.12, 0, "tmdb", True)
+        list_item.setLabel2.assert_called_once_with("8.1")
+        list_item.setProperty.assert_not_called()
+
+    def test_enabled_keeps_tmdb_as_fallback_and_leaves_label2_to_imdb(self):
+        list_item, info_tag = MagicMock(), MagicMock()
+        data = {"id": 278, "title": "M", "vote_average": 8.1, "vote_count": 1500}
+        with self._imdb(True):
+            _set_rating(list_item, info_tag, data, "movies")
+        info_tag.setRating.assert_called_once_with(8.1, 1500, "tmdb", True)
+        list_item.setLabel2.assert_not_called()
+        list_item.setProperty.assert_called_once_with("jacktook.imdb.tmdb_ref", "movie:278")
+
+    @pytest.mark.parametrize("data", [{}, {"vote_average": 0}, {"rating": "PG-13"}])
+    def test_missing_or_invalid_rating_is_skipped(self, data):
+        list_item, info_tag = MagicMock(), MagicMock()
+        with self._imdb(False):
+            _set_rating(list_item, info_tag, data, "video")
+        info_tag.setRating.assert_not_called()
+        list_item.setLabel2.assert_not_called()
+
+    def test_known_imdb_id_is_recorded(self):
+        list_item = MagicMock()
+        with self._imdb(True):
+            _set_rating(list_item, MagicMock(), {"id": 1402, "imdb_id": "tt1520211"}, "tv")
+        list_item.setProperty.assert_any_call("jacktook.imdb.id", "tt1520211")
+        list_item.setProperty.assert_any_call("jacktook.imdb.tmdb_ref", "tv:1402")
+
+    @pytest.mark.parametrize(
+        "data, mode",
+        [({"id": 10, "name": "Collection"}, "movies"), ({"id": 1402}, "season")],
+    )
+    def test_collections_and_seasons_get_no_imdb_identity(self, data, mode):
+        list_item = MagicMock()
+        with self._imdb(True):
+            _set_rating(list_item, MagicMock(), data, mode)
+        list_item.setProperty.assert_not_called()

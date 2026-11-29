@@ -4,7 +4,11 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from lib.api.stremio.addon_manager import AddonManager
 from lib.api.tmdbv3api.as_obj import AsObj
+from lib.clients.prowlarr import Prowlarr
+from lib.clients.stremio.playback import StremioPlaybackError
+from lib.domain.torrent import TorrentStream
 from lib.search import (
     SearchCancelled,
     SearchVariant,
@@ -14,6 +18,7 @@ from lib.search import (
     _handle_super_quick_play,
     _is_source_enabled,
     _submit_search_tasks,
+    _submit_search_tasks_managed,
     run_search_entry,
     search_client,
     show_source_select,
@@ -26,6 +31,109 @@ def test_search_variant_values():
     assert SearchVariant.TITLE_YEAR == "title_year"
     assert SearchVariant.ORIGINAL_TITLE == "original_title"
     assert SearchVariant.ORIGINAL_TITLE_YEAR == "original_title_year"
+
+
+def test_nuvio_addons_join_stream_search_without_replacing_stremio_addons(monkeypatch):
+    stremio_addon = AddonManager(
+        [
+            {
+                "manifest": {
+                    "id": "stremio.one",
+                    "name": "Stremio One",
+                    "types": ["movie"],
+                    "resources": ["stream"],
+                },
+                "transportUrl": "https://stremio.example/manifest.json",
+            }
+        ]
+    ).addons[0]
+    nuvio_addon = AddonManager(
+        [
+            {
+                "manifest": {
+                    "id": "nuvio.one",
+                    "name": "Nuvio One",
+                    "types": ["movie"],
+                    "resources": ["stream"],
+                },
+                "transportUrl": "https://nuvio.example/private/manifest.json",
+                "transportName": "nuvio",
+            }
+        ]
+    ).addons[0]
+    submitted = []
+
+    class Executor:
+        def submit(self, *args, **kwargs):
+            submitted.append((args, kwargs))
+            return MagicMock()
+
+    monkeypatch.setattr(
+        "lib.search.get_setting", lambda key: key in {"stremio_enabled", "nuvio_enabled"}
+    )
+    monkeypatch.setattr("lib.search.get_selected_stream_addons", lambda: [stremio_addon])
+    monkeypatch.setattr("lib.search.get_selected_nuvio_stream_addons", lambda: [nuvio_addon])
+    monkeypatch.setattr("lib.search._is_source_enabled", lambda *_args, **_kwargs: True)
+
+    tasks = []
+    _submit_search_tasks(
+        Executor(),
+        tasks,
+        MagicMock(),
+        "Movie",
+        "movies",
+        "movies",
+        0,
+        0,
+        {"imdb_id": "tt123"},
+        "",
+        None,
+        "tt123",
+        False,
+    )
+
+    assert len(tasks) == 2
+    assert submitted[0][1]["scoped_addon_url"] == stremio_addon.url()
+    assert "addon_override" not in submitted[0][1]
+    assert submitted[1][1]["addon_override"] is nuvio_addon
+
+
+def test_nuvio_addons_join_managed_stream_search(monkeypatch):
+    nuvio_addon = AddonManager(
+        [
+            {
+                "manifest": {
+                    "id": "nuvio.one",
+                    "name": "Nuvio One",
+                    "types": ["movie"],
+                    "resources": ["stream"],
+                },
+                "transportUrl": "https://nuvio.example/private/manifest.json",
+                "transportName": "nuvio",
+            }
+        ]
+    ).addons[0]
+    manager = MagicMock()
+    monkeypatch.setattr("lib.search.get_setting", lambda key: key == "nuvio_enabled")
+    monkeypatch.setattr("lib.search.get_selected_nuvio_stream_addons", lambda: [nuvio_addon])
+    monkeypatch.setattr("lib.search._is_source_enabled", lambda *_args, **_kwargs: True)
+
+    _submit_search_tasks_managed(
+        manager,
+        MagicMock(),
+        "Movie",
+        "movies",
+        "movies",
+        0,
+        0,
+        {"imdb_id": "tt123"},
+        "",
+        None,
+        "tt123",
+    )
+
+    assert manager.submit_task.call_args.args[:2] == ("Nuvio: Nuvio One", Indexer.STREMIO)
+    assert manager.submit_task.call_args.kwargs["addon_override"] is nuvio_addon
 
 
 def test_process_results_suppresses_busy_dialog_when_requested():
@@ -77,20 +185,22 @@ def test_super_quick_play_preserves_simkl_resume_metadata():
         "simkl_session_id": "9",
         "simkl_resume_progress": "50",
     }
-    playback_info = {"url": "https://stream.example/video"}
+    cached_playback_info = {"url": "plugin://plugin.video.jacktorr/play_magnet?magnet=x"}
     player = MagicMock()
 
     with patch(
         "lib.search.get_setting",
         side_effect=lambda key, default=None: key in {"super_quick_play", "silent_resume"},
-    ), patch("lib.search.cache.get", return_value=MagicMock()), patch(
-        "lib.search._resolve_cached_source", return_value=playback_info
-    ), patch("lib.search.JacktookPLayer", return_value=player):
+    ), patch("lib.search.cache.get", return_value=cached_playback_info), patch(
+        "lib.search.JacktookPLayer", return_value=player
+    ):
         assert _handle_super_quick_play(params) is True
 
-    assert playback_info["simkl_session_id"] == "9"
-    assert playback_info["simkl_resume_progress"] == "50"
-    player.run.assert_called_once_with(data=playback_info)
+    played_data = player.run.call_args.kwargs["data"]
+    assert played_data["url"] == cached_playback_info["url"]
+    assert played_data["simkl_session_id"] == "9"
+    assert played_data["simkl_resume_progress"] == "50"
+    assert "simkl_session_id" not in cached_playback_info
 
 
 def test_super_quick_play_preserves_trakt_resume_metadata():
@@ -99,20 +209,64 @@ def test_super_quick_play_preserves_trakt_resume_metadata():
         "trakt_playback_id": "9",
         "trakt_resume_progress": "50",
     }
-    playback_info = {"url": "https://stream.example/video"}
+    cached_playback_info = {"url": "plugin://plugin.video.jacktorr/play_magnet?magnet=x"}
     player = MagicMock()
 
     with patch(
         "lib.search.get_setting",
         side_effect=lambda key, default=None: key in {"super_quick_play", "silent_resume"},
-    ), patch("lib.search.cache.get", return_value=MagicMock()), patch(
-        "lib.search._resolve_cached_source", return_value=playback_info
-    ), patch("lib.search.JacktookPLayer", return_value=player):
+    ), patch("lib.search.cache.get", return_value=cached_playback_info), patch(
+        "lib.search.JacktookPLayer", return_value=player
+    ):
         assert _handle_super_quick_play(params) is True
 
-    assert playback_info["trakt_playback_id"] == "9"
-    assert playback_info["trakt_resume_progress"] == "50"
-    player.run.assert_called_once_with(data=playback_info)
+    played_data = player.run.call_args.kwargs["data"]
+    assert played_data["url"] == cached_playback_info["url"]
+    assert played_data["trakt_playback_id"] == "9"
+    assert played_data["trakt_resume_progress"] == "50"
+    assert "trakt_playback_id" not in cached_playback_info
+
+
+def test_super_quick_play_plays_resolved_plugin_locator_without_reclassifying():
+    params = {"ids": json.dumps({"tmdb_id": 123})}
+    cached_playback_info = {
+        "url": "plugin://plugin.video.jacktorr/play_magnet?magnet=abc",
+        "magnet": "magnet:?xt=urn:btih:abc",
+        "title": "Cached episode",
+    }
+    player = MagicMock()
+
+    with patch(
+        "lib.search.get_setting",
+        side_effect=lambda key, default=None: key in {"super_quick_play", "silent_resume"},
+    ), patch("lib.search.cache.get", return_value=cached_playback_info), patch(
+        "lib.search._resolve_cached_source"
+    ) as resolve_cached_source, patch("lib.search.JacktookPLayer", return_value=player):
+        assert _handle_super_quick_play(params) is True
+
+    resolve_cached_source.assert_not_called()
+    played_data = player.run.call_args.kwargs["data"]
+    assert played_data["url"] == cached_playback_info["url"]
+    assert played_data["magnet"] == cached_playback_info["magnet"]
+
+
+def test_super_quick_play_skips_cache_when_force_select_requested():
+    params = {"ids": json.dumps({"tmdb_id": 123}), "force_select": True}
+    cache_get = MagicMock(
+        return_value={"url": "plugin://plugin.video.jacktorr/play_magnet?magnet=abc"}
+    )
+    player = MagicMock()
+
+    with patch(
+        "lib.search.get_setting",
+        side_effect=lambda key, default=None: key in {"super_quick_play", "silent_resume"},
+    ), patch("lib.search.cache.get", cache_get), patch(
+        "lib.search.JacktookPLayer", return_value=player
+    ):
+        assert _handle_super_quick_play(params) is False
+
+    cache_get.assert_not_called()
+    player.run.assert_not_called()
 
 
 def test_run_search_entry_forwards_trakt_resume_to_source_selection():
@@ -435,6 +589,106 @@ def test_auto_play_skips_metadata_hydration_for_direct_sources():
     build_metadata.assert_not_called()
 
 
+def test_run_search_entry_does_not_repeat_stremio_rejection_after_autoplay_fallback():
+    from lib import search
+
+    source = TorrentStream(
+        title="Unsupported source",
+        addonKey="org.example.addon|https://example.com",
+        stremioMetadata={"externalUrl": "https://external.example/watch"},
+    )
+    notifications = []
+    params = {
+        "query": "Movie",
+        "mode": "movies",
+        "media_type": "movies",
+        "ids": json.dumps({"imdb_id": "tt123"}),
+    }
+
+    with patch("lib.search._handle_super_quick_play", return_value=False), patch(
+        "lib.search.search_client", return_value=[source]
+    ), patch("lib.search._process_search_results", return_value=[source]), patch(
+        "lib.search.set_content_type"
+    ), patch("lib.search.set_watched_title"), patch(
+        "lib.search.auto_play_enabled", return_value=True
+    ), patch("lib.search.notification", side_effect=notifications.append), patch(
+        "lib.search.show_source_select", wraps=search.show_source_select
+    ) as show_source_select_mock, patch("lib.search.source_select") as source_select_mock, patch(
+        "lib.search.cancel_playback"
+    ) as cancel_playback_mock:
+        run_search_entry(params)
+
+    assert notifications == [
+        "External web pages are not playable sources.",
+        "No suitable source found for auto play.",
+    ]
+    assert show_source_select_mock.call_args.kwargs["rejection_already_notified"] is True
+    source_select_mock.assert_not_called()
+    cancel_playback_mock.assert_called_once_with()
+
+
+def test_run_search_entry_falls_back_to_source_selection_after_quality_failure():
+    source = _auto_play_source(IndexerType.TORRENT)
+    params = {
+        "query": "Movie",
+        "mode": "movies",
+        "media_type": "movies",
+        "ids": json.dumps({"imdb_id": "tt123"}),
+    }
+
+    with patch("lib.search._handle_super_quick_play", return_value=False), patch(
+        "lib.search.search_client", return_value=[source]
+    ), patch("lib.search._process_search_results", return_value=[source]), patch(
+        "lib.search.set_content_type"
+    ), patch("lib.search.set_watched_title"), patch(
+        "lib.search.auto_play_enabled", return_value=True
+    ), patch("lib.search.get_setting", return_value="2160p"), patch(
+        "lib.search.build_media_metadata", return_value={}
+    ), patch("lib.search.notification") as notification_mock, patch(
+        "lib.search.source_select", return_value=True
+    ) as source_select_mock, patch("lib.search.cancel_playback") as cancel_playback_mock:
+        run_search_entry(params)
+
+    notification_mock.assert_called_once_with("No sources found with the preferred quality.")
+    assert source_select_mock.call_args.kwargs["sources"] == [source]
+    cancel_playback_mock.assert_not_called()
+
+
+def test_run_search_entry_falls_back_to_source_selection_after_resolution_failure():
+    source = TorrentStream(
+        title="Resolvable source",
+        quality="1080p",
+        addonKey="org.example.addon|https://example.com",
+        stremioMetadata={"url": "https://media.example/movie.mkv"},
+    )
+    params = {
+        "query": "Movie",
+        "mode": "movies",
+        "media_type": "movies",
+        "ids": json.dumps({"imdb_id": "tt123"}),
+    }
+
+    with patch("lib.search._handle_super_quick_play", return_value=False), patch(
+        "lib.search.search_client", return_value=[source]
+    ), patch("lib.search._process_search_results", return_value=[source]), patch(
+        "lib.search.set_content_type"
+    ), patch("lib.search.set_watched_title"), patch(
+        "lib.search.auto_play_enabled", return_value=True
+    ), patch("lib.search.get_setting", return_value="1080p"), patch(
+        "lib.search._resolve_stremio_source",
+        side_effect=StremioPlaybackError("resolution_failed", "Unable to resolve source."),
+    ), patch("lib.search.build_media_metadata", return_value={}), patch(
+        "lib.search.notification"
+    ) as notification_mock, patch(
+        "lib.search.source_select", return_value=True
+    ) as source_select_mock, patch("lib.search.cancel_playback") as cancel_playback_mock:
+        run_search_entry(params)
+
+    notification_mock.assert_called_once_with("Unable to resolve source.")
+    assert source_select_mock.call_args.kwargs["sources"] == [source]
+    cancel_playback_mock.assert_not_called()
+
+
 def test_run_search_entry_source_select_cancel_skipped_on_back():
     params = {
         "query": "Show",
@@ -593,15 +847,13 @@ def test_search_reconciles_new_settings_source_before_cache_and_eligibility():
     def setting_side_effect(key, default=None):
         return key == "jacktookburst_enabled"
 
-    with (
-        patch("lib.search.cache") as mock_cache,
-        patch("lib.search.get_setting", side_effect=setting_side_effect),
-        patch("lib.search.get_selected_stream_addons", return_value=[]),
-        patch("lib.search.close_busy_dialog"),
-        patch("lib.search._infer_tmdb_year", return_value=2020),
-        patch("lib.search._build_title_fallback_queries", return_value=["Movie"]),
-        patch("lib.search._check_search_caches", return_value=cached),
-    ):
+    with patch("lib.search.cache") as mock_cache, patch(
+        "lib.search.get_setting", side_effect=setting_side_effect
+    ), patch("lib.search.get_selected_stream_addons", return_value=[]), patch(
+        "lib.search.close_busy_dialog"
+    ), patch("lib.search._infer_tmdb_year", return_value=2020), patch(
+        "lib.search._build_title_fallback_queries", return_value=["Movie"]
+    ), patch("lib.search._check_search_caches", return_value=cached):
         mock_cache.get.side_effect = cache_get_side_effect
         mock_cache.set.side_effect = cache_set_side_effect
         assert search_client("Movie", {}, "movies", "movie", False, 0, 0) == cached
@@ -621,18 +873,14 @@ def test_search_preserves_explicit_empty_source_selection():
         "source_manager_known_keys": json.dumps(["Jackett", "Prowlarr"]),
     }
 
-    with (
-        patch("lib.search.cache") as mock_cache,
-        patch(
-            "lib.search.get_setting",
-            side_effect=lambda key, default=None: key in ("jackett_enabled", "prowlarr_enabled"),
-        ),
-        patch("lib.search.get_selected_stream_addons", return_value=[]),
-        patch("lib.search.close_busy_dialog"),
-        patch("lib.search._infer_tmdb_year", return_value=2020),
-        patch("lib.search._build_title_fallback_queries", return_value=["Movie"]),
-        patch("lib.search._check_search_caches", return_value=cached),
-    ):
+    with patch("lib.search.cache") as mock_cache, patch(
+        "lib.search.get_setting",
+        side_effect=lambda key, default=None: key in ("jackett_enabled", "prowlarr_enabled"),
+    ), patch("lib.search.get_selected_stream_addons", return_value=[]), patch(
+        "lib.search.close_busy_dialog"
+    ), patch("lib.search._infer_tmdb_year", return_value=2020), patch(
+        "lib.search._build_title_fallback_queries", return_value=["Movie"]
+    ), patch("lib.search._check_search_caches", return_value=cached):
         mock_cache.get.side_effect = stored.get
         assert search_client("Movie", {}, "movies", "movie", False, 0, 0) == cached
         assert json.loads(stored["source_manager_selection"]) == []
@@ -649,17 +897,13 @@ def test_search_initializes_missing_source_selection():
     def cache_set_side_effect(key, value, **kwargs):
         stored[key] = value
 
-    with (
-        patch("lib.search.cache") as mock_cache,
-        patch(
-            "lib.search.get_setting", side_effect=lambda key, default=None: key == "jackett_enabled"
-        ),
-        patch("lib.search.get_selected_stream_addons", return_value=[]),
-        patch("lib.search.close_busy_dialog"),
-        patch("lib.search._infer_tmdb_year", return_value=2020),
-        patch("lib.search._build_title_fallback_queries", return_value=["Movie"]),
-        patch("lib.search._check_search_caches", return_value=cached),
-    ):
+    with patch("lib.search.cache") as mock_cache, patch(
+        "lib.search.get_setting", side_effect=lambda key, default=None: key == "jackett_enabled"
+    ), patch("lib.search.get_selected_stream_addons", return_value=[]), patch(
+        "lib.search.close_busy_dialog"
+    ), patch("lib.search._infer_tmdb_year", return_value=2020), patch(
+        "lib.search._build_title_fallback_queries", return_value=["Movie"]
+    ), patch("lib.search._check_search_caches", return_value=cached):
         mock_cache.get.side_effect = stored.get
         mock_cache.set.side_effect = cache_set_side_effect
         assert search_client("Movie", {}, "movies", "movie", False, 0, 0) == cached
@@ -915,12 +1159,10 @@ class TestCheckSearchCaches:
     def test_cache_miss_tv_no_autoscrape_data_returns_none(self):
         """Autoscrape key exists but cache miss → return None."""
         ids = {"tmdb_id": "123"}
-        with (
-            patch("lib.search.get_cached_results", return_value=None),
-            patch("lib.db.cached.cache.get", return_value=None),
-            patch(
-                "lib.utils.player.utils.get_autoscrape_results_cache_key", return_value="as:123_1_2"
-            ),
+        with patch("lib.search.get_cached_results", return_value=None), patch(
+            "lib.db.cached.cache.get", return_value=None
+        ), patch(
+            "lib.utils.player.utils.get_autoscrape_results_cache_key", return_value="as:123_1_2"
         ):
             result = _check_search_caches("q", ids, "tv", "tv", 2, 1, "scope")
         assert result is None
@@ -929,15 +1171,12 @@ class TestCheckSearchCaches:
         """Autoscrape hit → migrate to standard cache + return results."""
         ids = {"imdb_id": "tt999"}
         autoscrape_results = [MagicMock(), MagicMock()]
-        with (
-            patch("lib.search.get_cached_results", return_value=None),
-            patch("lib.db.cached.cache.get", return_value=autoscrape_results),
-            patch(
-                "lib.utils.player.utils.get_autoscrape_results_cache_key",
-                return_value="as:tt999_2_3",
-            ),
-            patch("lib.search.cache_results") as mock_cache_results,
-        ):
+        with patch("lib.search.get_cached_results", return_value=None), patch(
+            "lib.db.cached.cache.get", return_value=autoscrape_results
+        ), patch(
+            "lib.utils.player.utils.get_autoscrape_results_cache_key",
+            return_value="as:tt999_2_3",
+        ), patch("lib.search.cache_results") as mock_cache_results:
             result = _check_search_caches("q", ids, "tv", "tv", 3, 2, "scope")
 
         assert result == autoscrape_results
@@ -951,6 +1190,31 @@ class TestCheckSearchCaches:
             cache_scope="scope",
         )
 
+    def test_cache_disabled_skips_autoscrape_fallback(self):
+        """Cache off must not reuse autoscrape results."""
+        ids = {"tmdb_id": "123"}
+        with patch("lib.search.get_cached_results", return_value=None), patch(
+            "lib.search.is_cache_enabled", return_value=False
+        ), patch("lib.db.cached.cache.get") as cache_get:
+            result = _check_search_caches("q", ids, "tv", "tv", 2, 1, "scope")
+
+        assert result is None
+        cache_get.assert_not_called()
+
+    def test_autoscrape_hit_normalizes_stale_guid(self):
+        """A stale dict guid from an older cache is normalized before returning."""
+        stale = TorrentStream(title="Dune", guid={"@isPermaLink": "false", "#text": "abc123"})
+        ids = {"imdb_id": "tt999"}
+        with patch("lib.search.get_cached_results", return_value=None), patch(
+            "lib.search.is_cache_enabled", return_value=True
+        ), patch("lib.db.cached.cache.get", return_value=[stale]), patch(
+            "lib.utils.player.utils.get_autoscrape_results_cache_key",
+            return_value="as:tt999_2_3",
+        ), patch("lib.search.cache_results"):
+            result = _check_search_caches("q", ids, "tv", "tv", 3, 2, "scope")
+
+        assert result[0].guid == "abc123"
+
 
 # ---------------------------------------------------------------------------
 # search_client  (orchestration)
@@ -960,19 +1224,77 @@ class TestCheckSearchCaches:
 class TestSearchClient:
     """Cover orchestration logic of search_client (branching, cache, search dispatch)."""
 
+    @pytest.mark.parametrize(
+        ("variant", "expected_queries", "finds_movie"),
+        [
+            (SearchVariant.ORIGINAL_TITLE, ["Obsession"], True),
+            (SearchVariant.DEFAULT, ["Obsesion 2026", "Obsession 2026"], False),
+        ],
+    )
+    def test_prowlarr_original_title_search_ignores_tmdb_year(
+        self, monkeypatch, variant, expected_queries, finds_movie
+    ):
+        """Title-only rescrapes find releases whose year differs from TMDB."""
+        client = Prowlarr("http://localhost", "testapikey", "9696", MagicMock())
+        details = AsObj({"original_title": "Obsession", "release_date": "2026-01-01"})
+        release = {"title": "Obsession.2025.1080p", "indexer": "Test indexer"}
+
+        def respond(_url, *, params, **_kwargs):
+            response = MagicMock(status_code=200)
+            response.json.return_value = [release] if params["query"] == "Obsession" else []
+            return response
+
+        request = MagicMock(side_effect=respond)
+        cache_write = MagicMock()
+        monkeypatch.setattr(client.session, "get", request)
+        monkeypatch.setattr("lib.search.get_client", lambda _key: client)
+        monkeypatch.setattr("lib.search.close_busy_dialog", lambda: None)
+        monkeypatch.setattr("lib.search.reconcile_source_selection", lambda **_kwargs: None)
+        monkeypatch.setattr("lib.search._build_search_cache_scope", lambda _url: "scope")
+        monkeypatch.setattr("lib.search.cache_results", cache_write)
+        monkeypatch.setattr("lib.search.get_setting", lambda key, *_args: key == "prowlarr_enabled")
+        monkeypatch.setattr(
+            "lib.search._is_source_enabled", lambda key, *_args: key == Indexer.PROWLARR
+        )
+        monkeypatch.setattr("lib.clients.prowlarr.get_prowlarr_timeout", lambda: 10)
+        monkeypatch.setattr(
+            "lib.clients.tmdb.utils.utils.get_tmdb_media_details", lambda *_args: details
+        )
+
+        results = search_client(
+            "Obsesion",
+            {"tmdb_id": "123"},
+            "movies",
+            "movie",
+            rescrape=True,
+            season=0,
+            episode=0,
+            show_dialog=False,
+            variant=variant,
+        )
+
+        assert [call.kwargs["params"]["query"] for call in request.call_args_list] == (
+            expected_queries
+        )
+        assert all(
+            call.kwargs["params"]["categories"] == [2000, 8000] for call in request.call_args_list
+        )
+        assert [result.title for result in results] == ([release["title"]] if finds_movie else [])
+        cache_write.assert_called_once_with(
+            results, "Obsesion", "movies", "movie", 0, 0, cache_scope="scope"
+        )
+
     def test_rescrape_skips_cache_reads_but_writes_results(self):
         """rescrape=True bypasses cache reads but replaces cached search results."""
-        with (
-            patch("lib.search.close_busy_dialog"),
-            patch("lib.search._infer_tmdb_year", return_value=2020),
-            patch("lib.search._build_title_fallback_queries", return_value=["q 2020"]),
-            patch("lib.search.reconcile_source_selection"),
-            patch("lib.search._build_search_cache_scope", return_value="scope"),
-            patch("lib.search._check_search_caches") as mock_check,
-            patch("lib.search.get_setting", return_value="0"),
-            patch("lib.search._run_simple_search", return_value=[]),
-            patch("lib.search.cache_results") as mock_cache_results,
-        ):
+        with patch("lib.search.close_busy_dialog"), patch(
+            "lib.search._infer_tmdb_year", return_value=2020
+        ), patch("lib.search._build_title_fallback_queries", return_value=["q 2020"]), patch(
+            "lib.search.reconcile_source_selection"
+        ), patch("lib.search._build_search_cache_scope", return_value="scope"), patch(
+            "lib.search._check_search_caches"
+        ) as mock_check, patch("lib.search.get_setting", return_value="0"), patch(
+            "lib.search._run_simple_search", return_value=[]
+        ), patch("lib.search.cache_results") as mock_cache_results:
             search_client("q", {}, "movies", "movie", rescrape=True, season=0, episode=0)
 
         mock_check.assert_not_called()
@@ -983,18 +1305,17 @@ class TestSearchClient:
     def test_not_rescrape_cache_hit_returns_early(self):
         """Not rescrape + cache hit → return cached, no search."""
         cached = [MagicMock()]
-        with (
-            patch("lib.search.close_busy_dialog"),
-            patch("lib.search._infer_tmdb_year", return_value=2020),
-            patch("lib.search._build_title_fallback_queries", return_value=["q 2020"]),
-            patch("lib.search.reconcile_source_selection"),
-            patch("lib.search._build_search_cache_scope", return_value="scope"),
-            patch("lib.search._check_search_caches", return_value=cached),
-            patch("lib.search.get_setting") as mock_get_setting,
-            patch("lib.search._run_simple_search") as mock_simple,
-            patch("lib.search._run_detailed_search") as mock_detailed,
-            patch("lib.search.cache_results") as mock_cache_results,
-        ):
+        with patch("lib.search.close_busy_dialog"), patch(
+            "lib.search._infer_tmdb_year", return_value=2020
+        ), patch("lib.search._build_title_fallback_queries", return_value=["q 2020"]), patch(
+            "lib.search.reconcile_source_selection"
+        ), patch("lib.search._build_search_cache_scope", return_value="scope"), patch(
+            "lib.search._check_search_caches", return_value=cached
+        ), patch("lib.search.get_setting"), patch(
+            "lib.search._run_simple_search"
+        ) as mock_simple, patch("lib.search._run_detailed_search") as mock_detailed, patch(
+            "lib.search.cache_results"
+        ) as mock_cache_results:
             result = search_client("q", {}, "movies", "movie", rescrape=False, season=0, episode=0)
 
         assert result == cached
@@ -1118,18 +1439,17 @@ class TestSearchClient:
     def test_cache_miss_detailed_dialog_branch(self):
         """Cache miss + search_dialog_style=1 → calls _run_detailed_search."""
         expected = [MagicMock()]
-        with (
-            patch("lib.search.close_busy_dialog"),
-            patch("lib.search._infer_tmdb_year", return_value=2020),
-            patch("lib.search._build_title_fallback_queries", return_value=["q 2020"]),
-            patch("lib.search.reconcile_source_selection"),
-            patch("lib.search._build_search_cache_scope", return_value="scope"),
-            patch("lib.search._check_search_caches", return_value=None),
-            patch("lib.search.get_setting", return_value="1"),
-            patch("lib.search._run_detailed_search", return_value=expected) as mock_detailed,
-            patch("lib.search._run_simple_search") as mock_simple,
-            patch("lib.search.cache_results") as mock_cache,
-        ):
+        with patch("lib.search.close_busy_dialog"), patch(
+            "lib.search._infer_tmdb_year", return_value=2020
+        ), patch("lib.search._build_title_fallback_queries", return_value=["q 2020"]), patch(
+            "lib.search.reconcile_source_selection"
+        ), patch("lib.search._build_search_cache_scope", return_value="scope"), patch(
+            "lib.search._check_search_caches", return_value=None
+        ), patch("lib.search.get_setting", return_value="1"), patch(
+            "lib.search._run_detailed_search", return_value=expected
+        ) as mock_detailed, patch("lib.search._run_simple_search") as mock_simple, patch(
+            "lib.search.cache_results"
+        ) as mock_cache:
             result = search_client("q", {}, "movies", "movie", rescrape=False, season=0, episode=0)
 
         assert result == expected
@@ -1140,18 +1460,17 @@ class TestSearchClient:
     def test_cache_miss_simple_dialog_branch(self):
         """Cache miss + search_dialog_style=0 → calls _run_simple_search."""
         expected = [MagicMock()]
-        with (
-            patch("lib.search.close_busy_dialog"),
-            patch("lib.search._infer_tmdb_year", return_value=2020),
-            patch("lib.search._build_title_fallback_queries", return_value=["q 2020"]),
-            patch("lib.search.reconcile_source_selection"),
-            patch("lib.search._build_search_cache_scope", return_value="scope"),
-            patch("lib.search._check_search_caches", return_value=None),
-            patch("lib.search.get_setting", return_value="0"),
-            patch("lib.search._run_detailed_search") as mock_detailed,
-            patch("lib.search._run_simple_search", return_value=expected) as mock_simple,
-            patch("lib.search.cache_results"),
-        ):
+        with patch("lib.search.close_busy_dialog"), patch(
+            "lib.search._infer_tmdb_year", return_value=2020
+        ), patch("lib.search._build_title_fallback_queries", return_value=["q 2020"]), patch(
+            "lib.search.reconcile_source_selection"
+        ), patch("lib.search._build_search_cache_scope", return_value="scope"), patch(
+            "lib.search._check_search_caches", return_value=None
+        ), patch("lib.search.get_setting", return_value="0"), patch(
+            "lib.search._run_detailed_search"
+        ) as mock_detailed, patch(
+            "lib.search._run_simple_search", return_value=expected
+        ) as mock_simple, patch("lib.search.cache_results"):
             result = search_client("q", {}, "movies", "movie", rescrape=False, season=0, episode=0)
 
         assert result == expected
@@ -1161,20 +1480,17 @@ class TestSearchClient:
     def test_show_dialog_false_uses_simple_branch(self):
         """show_dialog=False → simple branch regardless of search_dialog_style."""
         expected = [MagicMock()]
-        with (
-            patch("lib.search.close_busy_dialog"),
-            patch("lib.search._infer_tmdb_year", return_value=2020),
-            patch("lib.search._build_title_fallback_queries", return_value=["q 2020"]),
-            patch("lib.search.reconcile_source_selection"),
-            patch("lib.search._build_search_cache_scope", return_value="scope"),
-            patch("lib.search._check_search_caches", return_value=None),
-            patch(
-                "lib.search.get_setting", return_value="1"
-            ),  # would trigger detailed, but show_dialog=False
-            patch("lib.search._run_detailed_search") as mock_detailed,
-            patch("lib.search._run_simple_search", return_value=expected) as mock_simple,
-            patch("lib.search.cache_results"),
-        ):
+        with patch("lib.search.close_busy_dialog"), patch(
+            "lib.search._infer_tmdb_year", return_value=2020
+        ), patch("lib.search._build_title_fallback_queries", return_value=["q 2020"]), patch(
+            "lib.search.reconcile_source_selection"
+        ), patch("lib.search._build_search_cache_scope", return_value="scope"), patch(
+            "lib.search._check_search_caches", return_value=None
+        ), patch("lib.search.get_setting", return_value="1"), patch(
+            "lib.search._run_detailed_search"
+        ) as mock_detailed, patch(
+            "lib.search._run_simple_search", return_value=expected
+        ) as mock_simple, patch("lib.search.cache_results"):
             result = search_client(
                 "q",
                 {},
@@ -1193,20 +1509,17 @@ class TestSearchClient:
     def test_detailed_search_failure_falls_back_to_simple_search(self):
         """Detailed XML UI failure → search continues through simple progress."""
         expected = [MagicMock()]
-        with (
-            patch("lib.search.close_busy_dialog"),
-            patch("lib.search._infer_tmdb_year", return_value=2020),
-            patch("lib.search._build_title_fallback_queries", return_value=["q 2020"]),
-            patch("lib.search.reconcile_source_selection"),
-            patch("lib.search._build_search_cache_scope", return_value="scope"),
-            patch("lib.search._check_search_caches", return_value=None),
-            patch("lib.search.get_setting", return_value="1"),
-            patch(
-                "lib.search._run_detailed_search", side_effect=RuntimeError("xml failed")
-            ) as mock_detailed,
-            patch("lib.search._run_simple_search", return_value=expected) as mock_simple,
-            patch("lib.search.cache_results") as mock_cache,
-        ):
+        with patch("lib.search.close_busy_dialog"), patch(
+            "lib.search._infer_tmdb_year", return_value=2020
+        ), patch("lib.search._build_title_fallback_queries", return_value=["q 2020"]), patch(
+            "lib.search.reconcile_source_selection"
+        ), patch("lib.search._build_search_cache_scope", return_value="scope"), patch(
+            "lib.search._check_search_caches", return_value=None
+        ), patch("lib.search.get_setting", return_value="1"), patch(
+            "lib.search._run_detailed_search", side_effect=RuntimeError("xml failed")
+        ) as mock_detailed, patch(
+            "lib.search._run_simple_search", return_value=expected
+        ) as mock_simple, patch("lib.search.cache_results") as mock_cache:
             result = search_client("q", {}, "movies", "movie", rescrape=False, season=0, episode=0)
 
         assert result == expected
@@ -1219,16 +1532,16 @@ class TestSearchClient:
 
     def test_passes_year_to_infer_when_none(self):
         """year=None → _infer_tmdb_year is called."""
-        with (
-            patch("lib.search.close_busy_dialog"),
-            patch("lib.search._infer_tmdb_year", return_value=2020) as mock_infer,
-            patch("lib.search._build_title_fallback_queries", return_value=["q"]),
-            patch("lib.search.reconcile_source_selection"),
-            patch("lib.search._build_search_cache_scope", return_value="scope"),
-            patch("lib.search._check_search_caches", return_value=None),
-            patch("lib.search.get_setting", return_value="0"),
-            patch("lib.search._run_simple_search", return_value=[]),
-            patch("lib.search.cache_results"),
+        with patch("lib.search.close_busy_dialog"), patch(
+            "lib.search._infer_tmdb_year", return_value=2020
+        ) as mock_infer, patch(
+            "lib.search._build_title_fallback_queries", return_value=["q"]
+        ), patch("lib.search.reconcile_source_selection"), patch(
+            "lib.search._build_search_cache_scope", return_value="scope"
+        ), patch("lib.search._check_search_caches", return_value=None), patch(
+            "lib.search.get_setting", return_value="0"
+        ), patch("lib.search._run_simple_search", return_value=[]), patch(
+            "lib.search.cache_results"
         ):
             search_client(
                 "q", {"tmdb_id": "123"}, "movies", "movie", rescrape=False, season=0, episode=0
@@ -1238,19 +1551,71 @@ class TestSearchClient:
 
     def test_does_not_infer_year_when_provided(self):
         """year=2010 → _infer_tmdb_year is NOT called."""
-        with (
-            patch("lib.search.close_busy_dialog"),
-            patch("lib.search._infer_tmdb_year") as mock_infer,
-            patch("lib.search._build_title_fallback_queries", return_value=["q"]),
-            patch("lib.search.reconcile_source_selection"),
-            patch("lib.search._build_search_cache_scope", return_value="scope"),
-            patch("lib.search._check_search_caches", return_value=None),
-            patch("lib.search.get_setting", return_value="0"),
-            patch("lib.search._run_simple_search", return_value=[]),
-            patch("lib.search.cache_results"),
+        with patch("lib.search.close_busy_dialog"), patch(
+            "lib.search._infer_tmdb_year"
+        ) as mock_infer, patch(
+            "lib.search._build_title_fallback_queries", return_value=["q"]
+        ), patch("lib.search.reconcile_source_selection"), patch(
+            "lib.search._build_search_cache_scope", return_value="scope"
+        ), patch("lib.search._check_search_caches", return_value=None), patch(
+            "lib.search.get_setting", return_value="0"
+        ), patch("lib.search._run_simple_search", return_value=[]), patch(
+            "lib.search.cache_results"
         ):
             search_client(
                 "q", {}, "movies", "movie", rescrape=False, season=0, episode=0, year=2010
             )
 
         mock_infer.assert_not_called()
+
+
+def _quality_source(title, quality):
+    source = _auto_play_source(IndexerType.TORRENT)
+    source.title = title
+    source.quality = quality
+    return source
+
+
+def test_auto_play_any_quality_keeps_source_order():
+    from lib import search
+
+    first = _quality_source("first.720p", "720p")
+    second = _quality_source("second.2160p", "4K")
+    settings = lambda key, default=None: (  # noqa: E731
+        "Any" if key == "auto_play_quality" else _autoplay_setting(key, default)
+    )
+    with patch("lib.search._prepare_stremio_results", return_value=[first, second]), patch(
+        "lib.search.clean_auto_play_undesired", side_effect=lambda r: r
+    ), patch("lib.search.get_setting", side_effect=settings), patch(
+        "lib.search.build_media_metadata", return_value={}
+    ), patch(
+        "lib.search.resolve_playback_url", side_effect=lambda data: data
+    ) as resolve_playback_url, patch("lib.search.JacktookPLayer"):
+        assert search.auto_play([first, second], {"tmdb_id": "1"}, {}, "movies") is True
+
+    assert resolve_playback_url.call_args.kwargs["data"]["title"] == "first.720p"
+
+
+def test_auto_play_fixed_quality_still_filters():
+    from lib import search
+
+    first = _quality_source("first.720p", "720p")
+    second = _quality_source("second.1080p", "1080p")
+    with patch("lib.search._prepare_stremio_results", return_value=[first, second]), patch(
+        "lib.search.clean_auto_play_undesired", side_effect=lambda r: r
+    ), patch("lib.search.get_setting", side_effect=_autoplay_setting), patch(
+        "lib.search.build_media_metadata", return_value={}
+    ), patch(
+        "lib.search.resolve_playback_url", side_effect=lambda data: data
+    ) as resolve_playback_url, patch("lib.search.JacktookPLayer"):
+        assert search.auto_play([first, second], {"tmdb_id": "1"}, {}, "movies") is True
+
+    assert resolve_playback_url.call_args.kwargs["data"]["title"] == "second.1080p"
+
+
+def test_filter_by_auto_play_quality_any_is_case_insensitive_passthrough():
+    from lib.utils.general.utils import filter_by_auto_play_quality
+
+    results = [_quality_source("a", "720p"), _quality_source("b", "4K")]
+    assert filter_by_auto_play_quality(results, "any") == results
+    assert filter_by_auto_play_quality(results, "4K") == [results[1]]

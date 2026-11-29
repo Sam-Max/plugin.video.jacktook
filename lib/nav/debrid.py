@@ -2,9 +2,10 @@ from datetime import timedelta
 from threading import Thread
 from typing import Any, Dict, List
 
-from xbmcplugin import addDirectoryItem
+from xbmcplugin import addDirectoryItem, endOfDirectory
 
 from lib.api.debrid.alldebrid import AllDebrid
+from lib.api.debrid.base import ProviderException
 from lib.api.debrid.debrider import Debrider
 from lib.api.debrid.offcloud import Offcloud
 from lib.api.debrid.premiumize import Premiumize
@@ -14,7 +15,7 @@ from lib.clients.debrid.alldebrid import AllDebridHelper
 from lib.clients.debrid.debrider import DebriderHelper
 from lib.clients.debrid.offcloud import OffcloudHelper
 from lib.clients.debrid.realdebrid import RealDebridHelper
-from lib.clients.debrid.torbox import TorboxHelper
+from lib.clients.debrid.torbox import TorboxHelper, get_torbox_public_ip
 from lib.db.cached import cache
 from lib.services.debrid.auth import (
     run_alldebrid_auth,
@@ -30,17 +31,16 @@ from lib.utils.general.utils import (
     IndexerType,
     build_list_item,
     check_debrid_enabled,
-    get_public_ip,
     get_random_color,
     set_pluging_category,
 )
 from lib.utils.kodi.utils import (
-    ADDON_HANDLE,
     action_url_run,
     apply_section_view,
     build_url,
     end_of_directory,
     finish_action,
+    get_addon_handle,
     get_setting,
     kodilog,
     notification,
@@ -121,7 +121,7 @@ def cloud_details(params):
         return
 
     addDirectoryItem(
-        ADDON_HANDLE,
+        get_addon_handle(),
         build_url(downloads_action),
         build_list_item("Downloads", "download.png"),
         isFolder=True,
@@ -140,14 +140,14 @@ def cloud(params):
         if info_action:
             torrent_li.addContextMenuItems([("Account Info", action_url_run(info_action))])
         addDirectoryItem(
-            ADDON_HANDLE,
+            get_addon_handle(),
             build_url("cloud_details", debrid_name=debrid),
             torrent_li,
             isFolder=True,
         )
 
     addDirectoryItem(
-        ADDON_HANDLE,
+        get_addon_handle(),
         build_url("list_webdav"),
         build_list_item("Webdav", "download.png"),
         isFolder=True,
@@ -224,7 +224,7 @@ def get_rd_downloads(params):
         ]
         torrent_li.addContextMenuItems(context_menu)
         addDirectoryItem(
-            ADDON_HANDLE,
+            get_addon_handle(),
             build_url(
                 "play_info_hash",
                 url=direct_url,
@@ -237,7 +237,7 @@ def get_rd_downloads(params):
 
     if downloads:
         addDirectoryItem(
-            ADDON_HANDLE,
+            get_addon_handle(),
             build_url("get_rd_downloads", page=page + 1),
             build_list_item("Next Page", "next.png"),
             isFolder=True,
@@ -248,14 +248,25 @@ def get_rd_downloads(params):
 
 
 def get_tb_downloads(params):
+    try:
+        page = max(1, int(params.get("page", 1)))
+    except (TypeError, ValueError):
+        page = 1
+    page_size = 20
     debrid_type = DebridType.TB
     debrid_color = get_random_color(debrid_type, formatted=False)
     formatted_type = f"[B][COLOR {debrid_color}]{debrid_type}[/COLOR][/B]"
 
-    cache_key = _cloud_downloads_cache_key(DebridType.TB)
+    cache_key = Torbox.CLOUD_CACHE_KEY
     raw_downloads = cache.get(cache_key)
     if raw_downloads is None:
-        raw_downloads = TorboxHelper().get_cloud_downloads()
+        try:
+            raw_downloads = TorboxHelper().get_cloud_downloads()
+        except ProviderException:
+            # The exception already notifies; do not cache a failed fetch as an empty library.
+            kodilog("Torbox cloud listing failed")
+            endOfDirectory(get_addon_handle(), succeeded=False, cacheToDisc=False)
+            return
         cache.set(cache_key, raw_downloads, DEBRID_CLOUD_CACHE_EXPIRY)
     downloads: List[Dict[str, Any]] = [item for item in raw_downloads if isinstance(item, dict)]
 
@@ -277,7 +288,8 @@ def get_tb_downloads(params):
         sound=False,
     ) if params.get("debug") else None
 
-    for download in sorted_downloads:
+    start = (page - 1) * page_size
+    for download in sorted_downloads[start : start + page_size]:
         name = download.get("name", "")
         torrent_li = build_list_item(f"{formatted_type} - {name}", "download.png")
         torrent_li.setProperty("IsPlayable", "true")
@@ -296,7 +308,7 @@ def get_tb_downloads(params):
         ]
         torrent_li.addContextMenuItems(context_menu)
         addDirectoryItem(
-            ADDON_HANDLE,
+            get_addon_handle(),
             build_url(
                 "play_media",
                 data={
@@ -312,6 +324,15 @@ def get_tb_downloads(params):
             ),
             torrent_li,
             isFolder=False,
+        )
+
+    if start + page_size < len(sorted_downloads):
+        total_pages = (len(sorted_downloads) + page_size - 1) // page_size
+        addDirectoryItem(
+            get_addon_handle(),
+            build_url("get_tb_downloads", page=page + 1),
+            build_list_item(f"Next Page ({page + 1}/{total_pages})", "nextpage.png"),
+            isFolder=True,
         )
 
     end_of_directory()
@@ -356,7 +377,7 @@ def get_oc_downloads(params):
             ]
         )
         addDirectoryItem(
-            ADDON_HANDLE,
+            get_addon_handle(),
             build_url(
                 "play_media",
                 data={
@@ -394,18 +415,19 @@ def resolve_cloud_download_url(data):
         file_id = data.get("file_id", "")
         if not torrent_id or not file_id:
             return None
-        cache_key = f"tb_download_link|{torrent_id}|{file_id}"
-        cached_url = cache.get(cache_key)
-        if cached_url:
-            return cached_url
         try:
-            response = TorboxHelper().client.create_download_link(
-                torrent_id, file_id, get_public_ip()
-            )
+            user_ip = get_torbox_public_ip()
+            cache_key = f"tb_download_link|{torrent_id}|{file_id}|{user_ip}" if user_ip else None
+            if cache_key:
+                cached_url = cache.get(cache_key)
+                if cached_url:
+                    return cached_url
+            response = TorboxHelper().client.create_download_link(torrent_id, file_id, user_ip)
             if response:
                 url = response.get("data", "")
                 if url:
-                    cache.set(cache_key, url, timedelta(minutes=5))
+                    if cache_key:
+                        cache.set(cache_key, url, timedelta(minutes=5))
                     return url
         except Exception as e:
             kodilog(f"[resolve_cloud_download_url] TB link resolution failed: {e}")

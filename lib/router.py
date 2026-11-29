@@ -52,6 +52,7 @@ _DEBRID_ACTIONS = frozenset(
 _TORRSERVER_ACTIONS = frozenset(
     {
         "torrents",
+        "torznab_search",
         "torrent_action",
         "torrent_files",
         "torrentio_selection",
@@ -161,6 +162,28 @@ def _is_simkl_action(action):
         "simkl_update_history",
         "simkl_resume",
         "simkl_discard_playback",
+    )
+
+
+def _is_nuvio_action(action):
+    return action in (
+        "nuvio_auth",
+        "nuvio_logout",
+        "nuvio_toggle_addons",
+        "nuvio_menu",
+        "nuvio_continue_watching",
+        "nuvio_history",
+        "nuvio_library",
+        "nuvio_remove_progress",
+        "nuvio_resume",
+        "nuvio_add_to_library",
+        "nuvio_remove_from_library",
+        "nuvio_update_history",
+        "nuvio_collections",
+        "nuvio_collection_folders",
+        "nuvio_collection_sources",
+        "nuvio_collection_discover",
+        "nuvio_collection_source_unavailable",
     )
 
 
@@ -306,16 +329,18 @@ def _route_stremio(action, params):
 
         torrentio_toggle_providers(params)
     else:
-        from lib.clients.stremio.catalog_menus import (
-            clear_stremio_search_history,
+        from lib.clients.catalog_hub import (
             list_catalog,
             list_catalog_genres,
+            search_catalog,
+        )
+        from lib.clients.stremio.catalog_menus import (
+            clear_stremio_search_history,
             list_stremio_episodes,
             list_stremio_movie,
             list_stremio_seasons,
             list_stremio_tv,
             list_stremio_tv_streams,
-            search_catalog,
         )
 
         actions = {
@@ -574,6 +599,48 @@ def _route_simkl(action, params):
     actions[action](params)
 
 
+def _route_nuvio(action, params):
+    from lib.navigation import (
+        nuvio_add_to_library,
+        nuvio_auth,
+        nuvio_collection_discover,
+        nuvio_collection_folders,
+        nuvio_collection_source_unavailable,
+        nuvio_collection_sources,
+        nuvio_collections,
+        nuvio_continue_watching,
+        nuvio_history,
+        nuvio_library,
+        nuvio_logout,
+        nuvio_menu,
+        nuvio_remove_from_library,
+        nuvio_remove_progress,
+        nuvio_resume,
+        nuvio_toggle_addons,
+        nuvio_update_history,
+    )
+
+    {
+        "nuvio_auth": nuvio_auth,
+        "nuvio_logout": nuvio_logout,
+        "nuvio_toggle_addons": nuvio_toggle_addons,
+        "nuvio_menu": nuvio_menu,
+        "nuvio_continue_watching": nuvio_continue_watching,
+        "nuvio_history": nuvio_history,
+        "nuvio_library": nuvio_library,
+        "nuvio_remove_progress": nuvio_remove_progress,
+        "nuvio_resume": nuvio_resume,
+        "nuvio_add_to_library": nuvio_add_to_library,
+        "nuvio_remove_from_library": nuvio_remove_from_library,
+        "nuvio_update_history": nuvio_update_history,
+        "nuvio_collections": nuvio_collections,
+        "nuvio_collection_folders": nuvio_collection_folders,
+        "nuvio_collection_sources": nuvio_collection_sources,
+        "nuvio_collection_discover": nuvio_collection_discover,
+        "nuvio_collection_source_unavailable": nuvio_collection_source_unavailable,
+    }[action](params)
+
+
 def _route_torrserver(action, params):
     if action in ("torrent_action", "torrent_files", "display_picture", "display_text"):
         from lib.utils.torrent.torrserver_utils import (
@@ -605,6 +672,10 @@ def _route_torrserver(action, params):
         from lib.navigation import torrents
 
         torrents(params)
+    elif action == "torznab_search":
+        from lib.navigation import torznab_search
+
+        torznab_search(params)
     elif action == "torrentio_selection":
         from lib.navigation import torrentio_selection
 
@@ -695,6 +766,7 @@ def _route_cache(action, params):
         clear_debrid_cache,
         clear_history,
         clear_mdblist_cache,
+        clear_search_cache,
         clear_search_history,
         clear_stremio_cache,
         clear_tmdb_cache,
@@ -711,6 +783,7 @@ def _route_cache(action, params):
         "clear_database_cache": clear_database_cache,
         "clear_history": clear_history,
         "clear_search_history": clear_search_history,
+        "clear_search_cache": clear_search_cache,
     }
     action_func = actions.get(action)
     if action_func:
@@ -822,7 +895,6 @@ def _route_core(action, params):
             animation_menu,
             anime_item,
             anime_menu,
-            anime_search,
             choose_view,
             clear_library,
             continue_watching_menu,
@@ -875,7 +947,6 @@ def _route_core(action, params):
             "search_menu": search_menu,
             "anime_menu": anime_menu,
             "anime_item": anime_item,
-            "anime_search": anime_search,
             "animation_menu": animation_menu,
             "animation_item": animation_item,
             "tv_menu": tv_menu,
@@ -928,6 +999,7 @@ ROUTE_GROUPS = (
     (_is_tmdb_action, _route_tmdb),
     (_is_trakt_action, _route_trakt),
     (_is_simkl_action, _route_simkl),
+    (_is_nuvio_action, _route_nuvio),
     (_is_debrid_action, _route_debrid),
     (_is_telegram_action, _route_telegram),
     (_is_torrserver_action, _route_torrserver),

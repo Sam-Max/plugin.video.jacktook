@@ -1,6 +1,6 @@
 import json
 import os
-import threading
+import time
 from datetime import datetime, timedelta
 from typing import List, Optional
 from urllib import parse
@@ -24,13 +24,13 @@ from lib.api.tmdbv3api.objs.trending import Trending
 from lib.api.tmdbv3api.objs.tv import TV
 from lib.api.tmdbv3api.tmdb import TMDb
 from lib.db.cached import cache
-from lib.utils.general.utils import execute_thread_pool
 from lib.utils.kodi.settings import get_cache_expiration, is_cache_enabled
 from lib.utils.kodi.utils import (
-    ADDON_HANDLE,
     ADDON_PATH,
     action_url_run,
+    build_url,
     container_update,
+    get_addon_handle,
     get_setting,
     kodi_play_media,
     kodilog,
@@ -240,7 +240,7 @@ def add_kodi_dir_item(
         list_item.setProperty("IsPlayable", "true")
     if batch:
         return (url, list_item, is_folder)
-    addDirectoryItem(ADDON_HANDLE, url, list_item, isFolder=is_folder)
+    addDirectoryItem(get_addon_handle(), url, list_item, isFolder=is_folder)
 
 
 def add_icon_genre(item, icon_path="tmdb.png"):
@@ -281,6 +281,8 @@ def tmdb_get(path, params=None) -> Optional[AsObj]:
         "tv_details": lambda p: TV().details(p["id"] if isinstance(p, dict) else p),
         "season_details": lambda p: Season().details(p["id"], p["season"]),
         "episode_details": lambda p: Episode().details(p["id"], p["season"], p["episode"]),
+        "movie_external_ids": lambda p: Movie().external_ids(p),
+        "tv_external_ids": lambda p: TV().external_ids(p),
         "episode_external_ids": lambda p: Episode().external_ids(
             p["id"], p["season"], p["episode"]
         ),
@@ -412,26 +414,6 @@ def get_movie_keywords(tmdb_id):
         return []
 
 
-def filter_anime_by_keyword(results, mode):
-    filtered_anime = []
-    anime_api = TmdbAnime()
-    list_lock = threading.Lock()
-
-    def check_and_append(item, filtered_anime, list_lock):
-        keywords_data = anime_api.tmdb_keywords(mode, item["id"])
-        keywords = keywords_data["results"] if mode == "tv" else keywords_data["keywords"]
-        for keyword in keywords:
-            if keyword["id"] == 210024:
-                with list_lock:
-                    filtered_anime.append(item)
-                break
-
-    execute_thread_pool(results["results"], check_and_append, filtered_anime, list_lock)
-    results["results"] = filtered_anime
-    results["total_results"] = len(filtered_anime)
-    return results
-
-
 def _build_trailer_ids(ids, title=None, title_key="title"):
     trailer_ids = dict(ids or {})
     if title and not trailer_ids.get(title_key):
@@ -458,6 +440,54 @@ def build_play_trailer_context_menu_item(ids, media_type, title=None, title_key=
     return (
         translation(90672),
         kodi_play_media(**params),
+    )
+
+
+def _build_nuvio_add_context_menu_item(content_type, title, ids, mode):
+    """Return the "Add to Nuvio Library" context entry, or None when unavailable.
+
+    Gated by Nuvio availability and a usable TMDB id; a missing or disabled
+    Nuvio session yields no entry rather than an error.
+    """
+    tmdb_id = ids.get("tmdb_id") if isinstance(ids, dict) else None
+    if tmdb_id in (None, ""):
+        return None
+    try:
+        from lib.api.nuvio import is_nuvio_progress_sync_enabled
+
+        if not is_nuvio_progress_sync_enabled():
+            return None
+    except Exception:
+        return None
+    data = json.dumps(
+        {
+            "content_id": f"tmdb:{tmdb_id}",
+            "content_type": content_type,
+            "title": title,
+            "ids": ids,
+            "mode": mode,
+            "added_at": int(time.time() * 1000),
+        }
+    )
+    return (translation(91039), f"RunPlugin({build_url('nuvio_add_to_library', data=data)})")
+
+
+def _build_add_to_library_context_menu_item(title, ids, library_mode):
+    # The library lists filter on "movies"/"tv"; list modes like "multi" or an empty
+    # media_type would hide the entry, and an entry without a title is not stored.
+    return (
+        translation(90205),
+        action_url_run(
+            name="add_to_library",
+            data=json.dumps(
+                {
+                    "title": title or ids.get("name") or ids.get("title"),
+                    "ids": ids,
+                    "mode": library_mode,
+                    "timestamp": datetime.now().strftime("%a, %d %b %Y %I:%M %p"),
+                }
+            ),
+        ),
     )
 
 
@@ -541,39 +571,15 @@ def add_tmdb_movie_context_menu(mode, media_type, title=None, ids=None):
                 media_type=media_type,
             ),
         ),
-        (
-            translation(90205),
-            kodi_play_media(
-                name="add_to_library",
-                data=json.dumps(
-                    {
-                        "title": title,
-                        "ids": ids,
-                        "mode": media_type,
-                        "timestamp": datetime.now().strftime("%a, %d %b %Y %I:%M %p"),
-                    }
-                ),
-            ),
-        ),
-        (
-            translation(90205),
-            kodi_play_media(
-                name="add_to_library",
-                data=json.dumps(
-                    {
-                        "title": ids.get("name") or ids.get("title"),
-                        "ids": ids,
-                        "mode": mode,
-                        "timestamp": datetime.now().strftime("%a, %d %b %Y %I:%M %p"),
-                    }
-                ),
-            ),
-        ),
+        _build_add_to_library_context_menu_item(title, ids, "movies"),
         (
             translation(90116),
             container_update(name="settings"),
         ),
     ]
+    nuvio_item = _build_nuvio_add_context_menu_item("movie", title, ids, mode)
+    if nuvio_item:
+        context_menu.append(nuvio_item)
     return context_menu
 
 
@@ -619,20 +625,7 @@ def add_tmdb_show_context_menu(mode, ids=None, title=None):
                 ids=ids,
             ),
         ),
-        (
-            translation(90205),
-            kodi_play_media(
-                name="add_to_library",
-                data=json.dumps(
-                    {
-                        "title": ids.get("name") or ids.get("title"),
-                        "ids": ids,
-                        "mode": mode,
-                        "timestamp": datetime.now().strftime("%a, %d %b %Y %I:%M %p"),
-                    }
-                ),
-            ),
-        ),
+        _build_add_to_library_context_menu_item(title, ids, "tv"),
         (
             translation(90755),
             "RunPlugin(plugin://plugin.video.jacktook/?action=source_manager_toggle)",
@@ -642,12 +635,21 @@ def add_tmdb_show_context_menu(mode, ids=None, title=None):
             container_update(name="settings"),
         ),
     ]
+    nuvio_item = _build_nuvio_add_context_menu_item(
+        "series", title or ids.get("name") or ids.get("title"), ids, mode
+    )
+    if nuvio_item:
+        context_menu.append(nuvio_item)
     return context_menu
 
 
-def add_tmdb_episode_context_menu(mode, tv_name=None, tv_data=None, ids=None):
+def add_tmdb_episode_context_menu(mode, tv_name=None, tv_data=None, ids=None, anime=False):
     if ids is None:
         ids = {}
+    # Anime episodes must keep the anime marker on every re-entry into the search
+    # flow, otherwise run_search_entry skips the Kitsu route and falls back to the
+    # IMDb id with the absolute episode number (0 results for long-running anime).
+    anime_param = "1" if anime else "0"
     return [
         (
             translation(90049),
@@ -658,6 +660,7 @@ def add_tmdb_episode_context_menu(mode, tv_name=None, tv_data=None, ids=None):
                 ids=ids,
                 tv_data=tv_data,
                 rescrape=True,
+                anime=anime_param,
             ),
         ),
         (
@@ -669,6 +672,7 @@ def add_tmdb_episode_context_menu(mode, tv_name=None, tv_data=None, ids=None):
                 ids=ids,
                 tv_data=tv_data,
                 force_select=True,
+                anime=anime_param,
             ),
         ),
         (
