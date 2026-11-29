@@ -1,9 +1,10 @@
 """Jacktook must reach the same TorrServer JackTorr uses.
 
 JackTorr ignores its stored host, SSL and credentials while its built-in
-TorrServer is active and connects to 127.0.0.1 on ``service_port``:
-``builtin_torrserver`` on Android arm/arm64, ``builtin_torrserver_linux`` on
-Linux x86-64 (64-bit Kodi).
+TorrServer is active and connects to 127.0.0.1 on ``service_port``. One toggle,
+``builtin_torrserver``, serves every platform; ``builtin_torrserver_platform``
+(``Auto`` by default) overrides detection: Android arm/arm64 or Linux x86-64
+with a 64-bit Kodi. Older JackTorr versions only ran the server on Android.
 """
 
 import pytest
@@ -90,7 +91,7 @@ def test_older_jacktorr_without_builtin_setting_is_unchanged(jacktorr, device):
 
 @pytest.mark.parametrize("machine", ["x86_64", "AMD64"])
 def test_linux_builtin_on_x86_64_uses_loopback(jacktorr, device, machine):
-    jacktorr["builtin_torrserver_linux"] = True
+    jacktorr.update(builtin_torrserver=True, builtin_torrserver_platform="Auto")
     device(android=False, machine=machine)
 
     assert _connection() == ("127.0.0.1", "5665", "", "", False)
@@ -103,22 +104,50 @@ def test_linux_builtin_on_x86_64_uses_loopback(jacktorr, device, machine):
         (False, "aarch64", "Linux", True),
         (False, "AMD64", "Windows", True),
         (False, "x86_64", "Darwin", True),
-        (True, "x86_64", "Linux", True),  # Android x86 is not Linux desktop
-        (True, "aarch64", "Linux", True),  # Android uses its own setting
+        (True, "x86_64", "Linux", True),  # Android x86
     ],
 )
-def test_linux_setting_ignored_outside_linux_x86_64(
+def test_auto_ignored_outside_supported_platforms(
     jacktorr, device, android, machine, system, bits64
 ):
-    jacktorr["builtin_torrserver_linux"] = True
+    jacktorr.update(builtin_torrserver=True, builtin_torrserver_platform="Auto")
     device(android=android, machine=machine, system=system, bits64=bits64)
 
     assert _connection() == ("192.168.50.26", "5665", "user", "secret", True)
 
 
-def test_linux_builtin_off_keeps_stored_connection(jacktorr, device):
-    jacktorr["builtin_torrserver"] = True  # Android setting has no effect on Linux
-    jacktorr["builtin_torrserver_linux"] = False
+@pytest.mark.parametrize(
+    "choice,android,machine",
+    [
+        ("android_arm", True, "aarch64"),  # 32-bit Kodi on an arm64 device
+        ("linux_x64", False, "riscv64"),  # explicit choice wins over detection
+        ("android_arm64", False, "x86_64"),
+    ],
+)
+def test_explicit_platform_choice_is_followed(jacktorr, device, choice, android, machine):
+    jacktorr.update(builtin_torrserver=True, builtin_torrserver_platform=choice)
+    device(android=android, machine=machine)
+
+    assert _connection() == ("127.0.0.1", "5665", "", "", False)
+
+
+def test_unknown_platform_value_falls_back_to_detection(jacktorr, device):
+    jacktorr.update(builtin_torrserver=True, builtin_torrserver_platform="bogus")
+    device(android=False, machine="aarch64")
+
+    assert _connection() == ("192.168.50.26", "5665", "user", "secret", True)
+
+
+def test_linux_toggle_off_keeps_stored_connection(jacktorr, device):
+    jacktorr.update(builtin_torrserver=False, builtin_torrserver_platform="Auto")
+    device(android=False, machine="x86_64")
+
+    assert _connection() == ("192.168.50.26", "5665", "user", "secret", True)
+
+
+def test_older_jacktorr_toggle_on_linux_is_ignored(jacktorr, device):
+    # Before the platform selector, JackTorr's toggle had no effect on Linux.
+    jacktorr["builtin_torrserver"] = True
     device(android=False, machine="x86_64")
 
     assert _connection() == ("192.168.50.26", "5665", "user", "secret", True)

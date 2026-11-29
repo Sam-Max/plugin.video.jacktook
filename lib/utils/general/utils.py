@@ -1700,26 +1700,33 @@ def get_state_string(state):
     return translation(30660)
 
 
+JACKTORR_BUILTIN_PLATFORMS = ("android_arm", "android_arm64", "linux_x64")
+
+
 def jacktorr_builtin_torrserver_active():
     """Mirror JackTorr's rule for its built-in TorrServer.
 
-    While its setting is on, JackTorr ignores its stored host, SSL and
-    credentials and talks to the server it runs on 127.0.0.1, so Jacktook must
-    do the same. Android arm/arm64 uses ``builtin_torrserver``; Linux x86-64
-    with a 64-bit Kodi uses ``builtin_torrserver_linux``.
+    While it is active, JackTorr ignores its stored host, SSL and credentials
+    and talks to the server it runs on 127.0.0.1, so Jacktook must do the same.
+    One toggle, ``builtin_torrserver``, serves every platform; the
+    ``builtin_torrserver_platform`` select overrides detection ("Auto" or any
+    unknown value detects). Older JackTorr versions without that select only
+    ran the server on Android, so Linux needs the select to exist.
     """
+    if not get_jacktorr_setting("builtin_torrserver"):
+        return False
+    choice = get_jacktorr_setting("builtin_torrserver_platform")
+    if choice in JACKTORR_BUILTIN_PLATFORMS:
+        return True
     machine = platform.machine().lower()
     if "ANDROID_STORAGE" in os.environ:
-        return bool(get_jacktorr_setting("builtin_torrserver")) and (
-            "arm" in machine or "aarch" in machine
-        )
-    if (
-        platform.system().lower() == "linux"
+        return "arm" in machine or "aarch" in machine
+    return bool(
+        choice
+        and platform.system().lower() == "linux"
         and machine in ("x86_64", "amd64")
         and sys.maxsize > 2**32
-    ):
-        return bool(get_jacktorr_setting("builtin_torrserver_linux"))
-    return False
+    )
 
 
 def get_service_host():
