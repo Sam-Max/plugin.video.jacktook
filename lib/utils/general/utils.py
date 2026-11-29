@@ -4,6 +4,7 @@ import json
 import os
 import platform
 import re
+import sys
 import unicodedata
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -1702,14 +1703,23 @@ def get_state_string(state):
 def jacktorr_builtin_torrserver_active():
     """Mirror JackTorr's rule for its built-in TorrServer.
 
-    While the setting is on and the device is Android arm/arm64, JackTorr
-    ignores its stored host, SSL and credentials and talks to the server it
-    runs on 127.0.0.1, so Jacktook must do the same.
+    While its setting is on, JackTorr ignores its stored host, SSL and
+    credentials and talks to the server it runs on 127.0.0.1, so Jacktook must
+    do the same. Android arm/arm64 uses ``builtin_torrserver``; Linux x86-64
+    with a 64-bit Kodi uses ``builtin_torrserver_linux``.
     """
-    if not get_jacktorr_setting("builtin_torrserver"):
-        return False
     machine = platform.machine().lower()
-    return "ANDROID_STORAGE" in os.environ and ("arm" in machine or "aarch" in machine)
+    if "ANDROID_STORAGE" in os.environ:
+        return bool(get_jacktorr_setting("builtin_torrserver")) and (
+            "arm" in machine or "aarch" in machine
+        )
+    if (
+        platform.system().lower() == "linux"
+        and machine in ("x86_64", "amd64")
+        and sys.maxsize > 2**32
+    ):
+        return bool(get_jacktorr_setting("builtin_torrserver_linux"))
+    return False
 
 
 def get_service_host():
