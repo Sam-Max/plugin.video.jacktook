@@ -1,3 +1,4 @@
+import contextlib
 import importlib.util
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -84,7 +85,7 @@ def test_elementum_url_is_scoped_to_current_playback_session(monkeypatch):
     )
     player.data = {"url": player.url}
 
-    JacktookPLayer._scope_elementum_resolution_signal(player)
+    JacktookPLayer._scope_resolution_signal(player)
 
     assert "resolution_token=new-session" in player.url
     assert "old-session" not in player.url
@@ -134,7 +135,7 @@ def test_elementum_scope_clears_only_current_session_signal(monkeypatch):
     player.url = "plugin://plugin.video.elementum/play?uri=magnet%3A%3Fxt%3Durn%3Abtih%3ATEST"
     player.data = {"url": player.url}
 
-    JacktookPLayer._scope_elementum_resolution_signal(player)
+    JacktookPLayer._scope_resolution_signal(player)
 
     clear_property.assert_called_once_with("plugin.video.elementum.resolution_status.session-two")
 
@@ -259,6 +260,7 @@ ELEMENTUM_STATUS_KEY = "plugin.video.elementum.resolution_status.session-one"
 def _monitor_waiting_player(player_module, owns_session=True):
     player = object.__new__(player_module.JacktookPLayer)
     player.url = "plugin://plugin.video.elementum/play?uri=x"
+    player._resolution_status_property = ELEMENTUM_STATUS_KEY
     player.data = {}
     player.playback_session_id = "session-one"
     player._playback_error_detected = False
@@ -329,3 +331,86 @@ def test_monitor_superseded_session_ignores_elementum_failure(monkeypatch):
     player.handle_playback_failure.assert_not_called()
     player.notify_playback_never_started.assert_not_called()
     cleared.assert_not_called()
+
+
+JACKTORR_STATUS_KEY = "plugin.video.jacktorr.resolution_status.session-one"
+
+
+def _scope_url(monkeypatch, url, session="session-one"):
+    player_module = _load_real_player_module(monkeypatch)
+    cleared = MagicMock()
+    monkeypatch.setattr(player_module, "clear_property", cleared)
+    player = object.__new__(player_module.JacktookPLayer)
+    player.playback_session_id = session
+    player.url = url
+    player.data = {"url": url}
+    player_module.JacktookPLayer._scope_resolution_signal(player)
+    return player, cleared
+
+
+def test_jacktorr_play_magnet_url_gets_resolution_token(monkeypatch):
+    player, cleared = _scope_url(
+        monkeypatch,
+        "plugin://plugin.video.jacktorr/play_magnet?magnet=magnet%3A%3Fxt%3Dabc"
+        "&resolution_token=old-session",
+    )
+
+    assert "resolution_token=session-one" in player.url
+    assert "old-session" not in player.url
+    assert player.url.startswith("plugin://plugin.video.jacktorr/play_magnet?")
+    assert player.data["url"] == player.url
+    cleared.assert_called_once_with(JACKTORR_STATUS_KEY)
+
+
+def test_jacktorr_play_url_gets_resolution_token(monkeypatch):
+    player, cleared = _scope_url(
+        monkeypatch,
+        "plugin://plugin.video.jacktorr/play_url?url=http%3A%2F%2Fx%2Ft.torrent",
+    )
+
+    assert "resolution_token=session-one" in player.url
+    assert player.data["url"] == player.url
+    cleared.assert_called_once_with(JACKTORR_STATUS_KEY)
+
+
+def test_unsupported_plugin_url_is_not_scoped_or_polled(monkeypatch):
+    url = "plugin://plugin.video.torrest/play_magnet?magnet=magnet%3A%3Fxt%3Dabc"
+    player, cleared = _scope_url(monkeypatch, url)
+
+    assert player.url == url
+    assert "resolution_token" not in player.url
+    cleared.assert_not_called()
+
+    player_module = _load_real_player_module(monkeypatch)
+    no_fallback, _plain, _c = _stub_monitor_module(monkeypatch, player_module, "failed")
+    waiting = _monitor_waiting_player(player_module)
+    waiting.url = url
+    waiting._resolution_status_property = player._resolution_status_property
+    waiting.isPlayingVideo = MagicMock(side_effect=[False, True])
+    waiting._plugin_start_failure_detected = MagicMock(return_value=False)
+    waiting.kodi_monitor.waitForAbort = MagicMock(return_value=False)
+    monkeypatch.setattr(player_module, "sleep", lambda _ms: None)
+    with contextlib.suppress(Exception):  # post-start monitor internals are stubbed out
+        player_module.JacktookPLayer.monitor(waiting)
+
+    polled = [c.args[0] for c in no_fallback.call_args_list]
+    assert not any("resolution_status" in str(k) for k in polled)
+    waiting.handle_playback_failure.assert_not_called()
+
+
+def test_monitor_jacktorr_failure_handled_once_without_never_started(monkeypatch):
+    player_module = _load_real_player_module(monkeypatch)
+    no_fallback, _plain, cleared = _stub_monitor_module(monkeypatch, player_module, None)
+    props = {JACKTORR_STATUS_KEY: "failed"}
+    no_fallback.side_effect = lambda key: props.get(key)
+    player = _monitor_waiting_player(player_module)
+    player.url = "plugin://plugin.video.jacktorr/play_magnet?magnet=x"
+    player._resolution_status_property = JACKTORR_STATUS_KEY
+    monkeypatch.setattr(player_module, "PLUGIN_START_FAILURE_TIMEOUT_MS", 0)
+
+    player_module.JacktookPLayer.monitor(player)
+
+    no_fallback.assert_any_call(JACKTORR_STATUS_KEY)
+    player.handle_playback_failure.assert_called_once_with()
+    player.notify_playback_never_started.assert_not_called()
+    cleared.assert_called_once_with(JACKTORR_STATUS_KEY)
