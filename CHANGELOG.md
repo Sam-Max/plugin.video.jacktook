@@ -1,5 +1,33 @@
-## 1.22.0
+## 1.23.0
 - Torrents: The Torrents menu now offers "Add torrent/magnet" (magnet/URL or .torrent file) and "Torrents" (category listing); the Torznab search entry was removed.
+- Ratings: Movies and shows now show their rating in every list, not only on detailed items.
+- Ratings: Added a "Show IMDb ratings" setting (off by default) that replaces the TMDB score with the IMDb rating in lists and on the extras screen, falling back to TMDB when IMDb has no rating.
+- Ratings: When RPDB is enabled, list posters use RPDB rating posters, with the free key used when no API key is set.
+- Auto-play: Added an "Any (keep source order)" quality option that skips the quality filter and plays the first result in the source's own order, also for next-episode autoscrape.
+- Stremio: Sources that bypass quality processing now show a detected quality without being filtered or reordered.
+- Elementum: Failed or cancelled playback resolution (for example a season pack missing the requested episode) now returns cleanly to the source selection so another source can be tried.
+- Jacktorr: Playback start failures are now detected through the same resolution status used for Elementum.
+- TorrServer: Follows JackTorr's built-in TorrServer (Android arm/arm64 and Linux x86-64), including its platform selection, so both addons connect to the same server.
+- TMDB: Season 0 specials are now reachable for shows with a single season.
+
+Thanks to the contributors of this release: Therand90 (Elementum playback recovery, #208), Aleksandr Denisenko (ratings in lists, IMDb ratings and RPDB posters, #232) and Rick Littel (auto-play "Any" quality option, #243).
+
+Spanish:
+- Torrents: El menú Torrents ahora ofrece "Añadir torrent/magnet" (magnet/URL o archivo .torrent) y "Torrents" (listado por categorías); se eliminó la entrada de búsqueda Torznab.
+- Valoraciones: Las películas y series ahora muestran su valoración en todas las listas, no solo en los elementos detallados.
+- Valoraciones: Añadido el ajuste "Show IMDb ratings" (desactivado por defecto), que sustituye la puntuación de TMDB por la valoración de IMDb en las listas y en la pantalla de extras, usando TMDB cuando IMDb no tiene valoración.
+- Valoraciones: Con RPDB activado, los pósters de las listas usan los pósters con valoración de RPDB, con la clave gratuita cuando no hay API key configurada.
+- Reproducción automática: Añadida la opción de calidad "Any (keep source order)", que omite el filtro de calidad y reproduce el primer resultado en el orden de la fuente, también en la búsqueda automática del siguiente episodio.
+- Stremio: Las fuentes que omiten el procesamiento de calidad ahora muestran una calidad detectada sin filtrarse ni reordenarse.
+- Elementum: Una resolución de reproducción fallida o cancelada (por ejemplo, un pack de temporada sin el episodio solicitado) ahora vuelve correctamente a la selección de fuentes para probar otra.
+- Jacktorr: Los fallos al iniciar la reproducción ahora se detectan mediante el mismo estado de resolución usado para Elementum.
+- TorrServer: Sigue el TorrServer integrado de JackTorr (Android arm/arm64 y Linux x86-64), incluida su selección de plataforma, para que ambos addons se conecten al mismo servidor.
+- TMDB: Los especiales de la temporada 0 ahora son accesibles en series con una sola temporada.
+
+Gracias a quienes contribuyeron en esta versión: Therand90 (recuperación de la reproducción con Elementum, #208), Aleksandr Denisenko (valoraciones en listas, valoraciones de IMDb y pósters de RPDB, #232) y Rick Littel (opción de calidad "Any" en la reproducción automática, #243).
+
+## 1.22.0
+- Torrents: Added a Torznab search entry to the torrents menu, served by TorrServer and played through Jacktorr, with a clear hint when the server reports the feature as disabled.
 - Jackett: Added support for public Torznab-compatible instances such as JacRed (jac.red), with an optional port and API key, retries for rate-limited responses, and feeds whose guid/link elements carry XML attributes.
 - Anime: Added an Anime > Search entry for TV shows and movies, narrowed by TMDB animation genre and anime keyword.
 - Anime: Season names now anchor to their cour, episodes match across differing TMDB/TVDB season schemes, debrid packs resolve the cour-local episode number, and cours are ordered by full air date.
@@ -17,7 +45,7 @@
 - Compatibility: The addon now declares xbmc.python 3.0.1, so Kodi 20 Nexus or newer is required, matching the documented requirement.
 
 Spanish:
-- Torrents: El menú Torrents ahora ofrece "Añadir torrent/magnet" (magnet/URL o archivo .torrent) y "Torrents" (listado por categorías); se eliminó la entrada de búsqueda Torznab.
+- Torrents: Añadida una entrada de búsqueda Torznab al menú de torrents, servida por TorrServer y reproducida mediante Jacktorr, con un aviso claro cuando el servidor indica que la función está deshabilitada.
 - Jackett: Añadido soporte para instancias públicas compatibles con Torznab como JacRed (jac.red), con puerto y API key opcionales, reintentos ante límites de peticiones y feeds cuyos elementos guid/link llevan atributos XML.
 - Anime: Añadida una entrada Anime > Buscar para series y películas, acotada por el género de animación de TMDB y la palabra clave de anime.
 - Anime: Los nombres de temporada ahora se anclan a su cour, los episodios se emparejan entre esquemas de temporada distintos de TMDB/TVDB, los packs de debrid resuelven el número de episodio local del cour y los cours se ordenan por fecha de emisión completa.
