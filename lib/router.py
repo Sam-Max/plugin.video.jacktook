@@ -52,7 +52,7 @@ _DEBRID_ACTIONS = frozenset(
 _TORRSERVER_ACTIONS = frozenset(
     {
         "torrents",
-        "torznab_search",
+        "torrserver_add",
         "torrent_action",
         "torrent_files",
         "torrentio_selection",
@@ -672,10 +672,10 @@ def _route_torrserver(action, params):
         from lib.navigation import torrents
 
         torrents(params)
-    elif action == "torznab_search":
-        from lib.navigation import torznab_search
+    elif action == "torrserver_add":
+        from lib.navigation import torrserver_add
 
-        torznab_search(params)
+        torrserver_add(params)
     elif action == "torrentio_selection":
         from lib.navigation import torrentio_selection
 

@@ -820,8 +820,8 @@ def _normalize_torrent_category(category):
     return category or None
 
 
-def torznab_search(params):
-    return torrserver_navigation.torznab_search(params)
+def torrserver_add(params):
+    return torrserver_navigation.torrserver_add(params)
 
 
 def _torrent_categories(torrent_list):
@@ -928,11 +928,30 @@ def torrents(params):
         end_of_directory(cache=False)
         return
 
+    uncategorized = str(params.get("uncategorized", "")).lower() == "true"
+    show_list = str(params.get("list", "")).lower() == "true"
+    selected_category = _normalize_torrent_category(params.get("category"))
+
+    if not (uncategorized or selected_category or show_list):
+        set_pluging_category(translation(90012))
+        addDirectoryItem(
+            get_addon_handle(),
+            build_url("torrserver_add"),
+            build_list_item(translation(91077), "magnet.png"),
+            isFolder=False,
+        )
+        addDirectoryItem(
+            get_addon_handle(),
+            build_url("torrents", list=True),
+            build_list_item(translation(90012), "magnet.png"),
+            isFolder=True,
+        )
+        end_of_directory(cache=False)
+        return
+
     api = get_torrserver_api()
     torrent_list = api.torrents()
     prune_display_metadata(api._base_url)
-    uncategorized = str(params.get("uncategorized", "")).lower() == "true"
-    selected_category = _normalize_torrent_category(params.get("category"))
 
     if uncategorized or selected_category:
         category_label = translation(90963) if uncategorized else selected_category
@@ -952,12 +971,6 @@ def torrents(params):
         _add_torrent_items(torrent_list)
     else:
         set_pluging_category(translation(90012))
-        addDirectoryItem(
-            get_addon_handle(),
-            build_url("torznab_search"),
-            build_list_item(translation(91064), "search.png"),
-            isFolder=True,
-        )
         for category in _torrent_categories(torrent_list):
             label = category or translation(90963)
             torrent_li = build_list_item(label, "magnet.png")
