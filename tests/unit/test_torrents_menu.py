@@ -1,0 +1,170 @@
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from lib import navigation
+from lib.nav import torrserver as nav_torrserver
+
+
+def _call_root(params, api=None):
+    api = api or MagicMock()
+    api.torrents.return_value = [
+        {"hash": "m", "category": "movie"},
+        {"hash": "u"},
+    ]
+    items = []
+    with patch.object(navigation, "JACKTORR_ADDON", True), patch.object(
+        navigation, "get_torrserver_api", return_value=api
+    ), patch.object(navigation, "translation", side_effect=lambda v: f"label-{v}"), patch.object(
+        navigation,
+        "build_list_item",
+        side_effect=lambda label, *_a, **_k: MagicMock(label=label),
+    ), patch.object(
+        navigation, "build_url", side_effect=lambda action, **p: (action, p)
+    ), patch.object(
+        navigation,
+        "addDirectoryItem",
+        side_effect=lambda _h, url, li, isFolder=False: items.append((li.label, url, isFolder)),
+    ), patch.object(navigation, "end_of_directory"), patch.object(navigation, "apply_section_view"):
+        navigation.torrents(params)
+    return items
+
+
+def test_root_lists_exactly_add_and_torrents_entries():
+    assert _call_root({}) == [
+        ("label-91077", ("torrserver_add", {}), False),
+        ("label-90012", ("torrents", {"list": True}), True),
+    ]
+
+
+def test_list_shows_category_folders_without_torznab():
+    items = _call_root({"list": "True"})
+    assert items == [
+        ("movie", ("torrents", {"category": "movie"}), True),
+        ("label-90963", ("torrents", {"uncategorized": True}), True),
+    ]
+
+
+def test_root_without_jacktorr_notifies_and_adds_nothing():
+    with patch.object(navigation, "JACKTORR_ADDON", False), patch.object(
+        navigation, "notification"
+    ) as notif, patch.object(navigation, "translation", side_effect=lambda v: v), patch.object(
+        navigation, "get_torrserver_api"
+    ) as get_api, patch.object(navigation, "addDirectoryItem") as add, patch.object(
+        navigation, "end_of_directory"
+    ):
+        navigation.torrents({})
+    notif.assert_called_once_with(30253)
+    get_api.assert_not_called()
+    add.assert_not_called()
+
+
+def test_router_no_longer_accepts_torznab_search():
+    from lib import router
+
+    assert "torznab_search" not in router._TORRSERVER_ACTIONS
+    assert "torrserver_add" in router._TORRSERVER_ACTIONS
+    assert not hasattr(navigation, "torznab_search")
+
+
+def test_router_dispatches_torrserver_add():
+    from lib import router
+
+    with patch.object(navigation, "torrserver_add") as add:
+        router._route_torrserver("torrserver_add", {"x": "1"})
+    add.assert_called_once_with({"x": "1"})
+
+
+class _Add:
+    """Run torrserver_add with patched Kodi dependencies."""
+
+    def __init__(
+        self,
+        select=0,
+        keyboard="magnet:?xt=urn:btih:abc",
+        browse="/tmp/a.torrent",
+        addon=True,
+        api=None,
+    ):
+        self.api = api or MagicMock()
+        self.select = select
+        self.keyboard = keyboard
+        self.browse = browse
+        self.addon = addon
+
+    def run(self):
+        self.notif = MagicMock()
+        self.refresh = MagicMock()
+        self.kb = MagicMock(return_value=self.keyboard)
+        self.dialog = MagicMock()
+        self.dialog.select.return_value = self.select
+        self.dialog.browse.return_value = self.browse
+        m = nav_torrserver
+        with patch.object(m, "JACKTORR_ADDON", self.addon), patch.object(
+            m, "get_torrserver_api", return_value=self.api
+        ), patch.object(m, "translation", side_effect=lambda v: f"label-{v}"), patch.object(
+            m, "notification", self.notif
+        ), patch.object(m, "execute_builtin", self.refresh), patch.object(
+            m, "show_keyboard", self.kb
+        ), patch.object(m.xbmcgui, "Dialog", return_value=self.dialog):
+            m.torrserver_add({})
+        return self
+
+
+def test_add_magnet_success_notifies_and_refreshes():
+    t = _Add().run()
+    t.api.add_magnet.assert_called_once_with("magnet:?xt=urn:btih:abc")
+    t.api.add_torrent.assert_not_called()
+    t.notif.assert_called_once_with("label-90360")
+    t.refresh.assert_called_once_with("Container.Refresh")
+
+
+def test_add_magnet_strips_input():
+    t = _Add(keyboard="  magnet:?x  ").run()
+    t.api.add_magnet.assert_called_once_with("magnet:?x")
+
+
+def test_add_file_success_calls_add_torrent():
+    t = _Add(select=1).run()
+    t.api.add_torrent.assert_called_once_with("/tmp/a.torrent")
+    t.api.add_magnet.assert_not_called()
+    assert t.dialog.browse.call_args.args[0] == 1
+    assert t.dialog.browse.call_args.args[2:] == ("files", ".torrent")
+    t.notif.assert_called_once_with("label-90360")
+    t.refresh.assert_called_once_with("Container.Refresh")
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"select": -1},
+        {"keyboard": None},
+        {"keyboard": "   "},
+        {"select": 1, "browse": ""},
+    ],
+)
+def test_cancel_paths_make_no_api_call(kwargs):
+    t = _Add(**kwargs).run()
+    t.api.add_magnet.assert_not_called()
+    t.api.add_torrent.assert_not_called()
+    t.notif.assert_not_called()
+    t.refresh.assert_not_called()
+
+
+@pytest.mark.parametrize("select", [0, 1])
+@pytest.mark.parametrize("exc", [RuntimeError("boom"), OSError("nofile")])
+def test_api_errors_do_not_raise(select, exc):
+    api = MagicMock()
+    api.add_magnet.side_effect = exc
+    api.add_torrent.side_effect = exc
+    t = _Add(select=select, api=api).run()
+    t.notif.assert_called_once()
+    t.refresh.assert_not_called()
+
+
+def test_add_without_jacktorr_notifies_and_makes_no_call():
+    t = _Add(addon=False).run()
+    t.notif.assert_called_once_with("label-30253")
+    t.api.add_magnet.assert_not_called()
+    t.api.add_torrent.assert_not_called()
+    t.dialog.select.assert_not_called()

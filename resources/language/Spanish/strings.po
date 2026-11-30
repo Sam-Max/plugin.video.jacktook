@@ -4779,22 +4779,6 @@ msgctxt "#91059"
 msgid "Playback could not be started. Check that your torrent client addon is installed and enabled."
 msgstr "No se pudo iniciar la reproducción. Verifica que el cliente de torrents esté instalado y activado."
 
-msgctxt "#91064"
-msgid "Torznab Search"
-msgstr "Búsqueda Torznab"
-
-msgctxt "#91065"
-msgid "Search Torznab"
-msgstr "Buscar Torznab"
-
-msgctxt "#91066"
-msgid "No results found."
-msgstr "No se encontraron resultados."
-
-msgctxt "#91067"
-msgid "Torznab search is disabled. Enable it in TorrServer settings."
-msgstr "La búsqueda Torznab está desactivada. Actívala en los ajustes de TorrServer."
-
 msgctxt "#91068"
 msgid "Clear search cache"
 msgstr "Borrar caché de búsqueda"
@@ -4830,3 +4814,19 @@ msgstr "Mostrar valoraciones de IMDb"
 msgctxt "#91076"
 msgid "Show IMDb ratings instead of TMDB scores in movie and TV show lists and on the details screen. Ratings are cached for 24 hours."
 msgstr "Muestra las valoraciones de IMDb en lugar de las puntuaciones de TMDB en las listas de películas y series y en la pantalla de detalles. Las valoraciones se guardan en caché durante 24 horas."
+
+msgctxt "#91077"
+msgid "Add torrent/magnet"
+msgstr "Añadir torrent/magnet"
+
+msgctxt "#91078"
+msgid "Magnet / URL"
+msgstr "Magnet / URL"
+
+msgctxt "#91079"
+msgid ".torrent file"
+msgstr "Archivo .torrent"
+
+msgctxt "#91080"
+msgid "Enter magnet or URL"
+msgstr "Introduce un magnet o URL"

@@ -4767,22 +4767,6 @@ msgctxt "#91063"
 msgid "Romaji"
 msgstr "Romaji"
 
-msgctxt "#91064"
-msgid "Torznab Search"
-msgstr "Pesquisa Torznab"
-
-msgctxt "#91065"
-msgid "Search Torznab"
-msgstr "Pesquisar Torznab"
-
-msgctxt "#91066"
-msgid "No results found."
-msgstr "Nenhum resultado encontrado."
-
-msgctxt "#91067"
-msgid "Torznab search is disabled. Enable it in TorrServer settings."
-msgstr "A pesquisa Torznab está desativada. Ative-a nas definições do TorrServer."
-
 msgctxt "#91068"
 msgid "Clear search cache"
 msgstr "Limpar cache de pesquisa"
@@ -4818,3 +4802,19 @@ msgstr "Mostrar classificações do IMDb"
 msgctxt "#91076"
 msgid "Show IMDb ratings instead of TMDB scores in movie and TV show lists and on the details screen. Ratings are cached for 24 hours."
 msgstr "Mostra as classificações do IMDb em vez das pontuações do TMDB nas listas de filmes e séries e no ecrã de detalhes. As classificações ficam em cache durante 24 horas."
+
+msgctxt "#91077"
+msgid "Add torrent/magnet"
+msgstr "Adicionar torrent/magnet"
+
+msgctxt "#91078"
+msgid "Magnet / URL"
+msgstr "Magnet / URL"
+
+msgctxt "#91079"
+msgid ".torrent file"
+msgstr "Ficheiro .torrent"
+
+msgctxt "#91080"
+msgid "Enter magnet or URL"
+msgstr "Introduza um magnet ou URL"

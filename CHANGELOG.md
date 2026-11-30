@@ -1,5 +1,5 @@
 ## 1.22.0
-- Torrents: Added a Torznab search entry to the torrents menu, served by TorrServer and played through Jacktorr, with a clear hint when the server reports the feature as disabled.
+- Torrents: The Torrents menu now offers "Add torrent/magnet" (magnet/URL or .torrent file) and "Torrents" (category listing); the Torznab search entry was removed.
 - Jackett: Added support for public Torznab-compatible instances such as JacRed (jac.red), with an optional port and API key, retries for rate-limited responses, and feeds whose guid/link elements carry XML attributes.
 - Anime: Added an Anime > Search entry for TV shows and movies, narrowed by TMDB animation genre and anime keyword.
 - Anime: Season names now anchor to their cour, episodes match across differing TMDB/TVDB season schemes, debrid packs resolve the cour-local episode number, and cours are ordered by full air date.
@@ -17,7 +17,7 @@
 - Compatibility: The addon now declares xbmc.python 3.0.1, so Kodi 20 Nexus or newer is required, matching the documented requirement.
 
 Spanish:
-- Torrents: Añadida una entrada de búsqueda Torznab al menú de torrents, servida por TorrServer y reproducida mediante Jacktorr, con un aviso claro cuando el servidor indica que la función está deshabilitada.
+- Torrents: El menú Torrents ahora ofrece "Añadir torrent/magnet" (magnet/URL o archivo .torrent) y "Torrents" (listado por categorías); se eliminó la entrada de búsqueda Torznab.
 - Jackett: Añadido soporte para instancias públicas compatibles con Torznab como JacRed (jac.red), con puerto y API key opcionales, reintentos ante límites de peticiones y feeds cuyos elementos guid/link llevan atributos XML.
 - Anime: Añadida una entrada Anime > Buscar para series y películas, acotada por el género de animación de TMDB y la palabra clave de anime.
 - Anime: Los nombres de temporada ahora se anclan a su cour, los episodios se emparejan entre esquemas de temporada distintos de TMDB/TVDB, los packs de debrid resuelven el número de episodio local del cour y los cours se ordenan por fecha de emisión completa.
