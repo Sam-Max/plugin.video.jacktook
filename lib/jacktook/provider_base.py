@@ -7,11 +7,11 @@ import time
 import xbmc
 
 from .utils import (
-    JACKTOOK_PROVIDER_ADDON_IDS,
-    get_jacktook_provider_id,
     ADDON_ID,
+    JACKTOOK_PROVIDER_ADDON_IDS,
     bytes_to_str,
     get_installed_addons,
+    get_jacktook_provider_id,
     kodilog,
     notify_all,
     run_script,

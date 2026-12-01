@@ -35,6 +35,13 @@ from xbmcvfs import (
 )
 
 from lib.db.cached import cache
+
+# The provider ids and resolver live in lib/jacktook/utils.py because provider
+# addons import that package as the top-level `jacktook` module.
+from lib.jacktook.utils import (
+    JACKTOOK_BURST_ADOON_ID as JACKTOOK_BURST_ADOON_ID,  # backward-compatible name
+)
+from lib.jacktook.utils import get_jacktook_provider_id
 from lib.utils.kodi.logging import kodilog
 
 _URL = sys.argv[0]
@@ -49,14 +56,6 @@ TORREST_ADDON_ID = "plugin.video.torrest"
 JACKTORR_ADDON_ID = "plugin.video.jacktorr"
 ELEMENTUM_ADDON_ID = "plugin.video.elementum"
 YOUTUBE_ADDON_ID = "plugin.video.youtube"
-# Provider ids live in lib/jacktook/utils.py: that package is also imported as the
-# top-level `jacktook` module by provider addons, so it cannot import from lib.utils.
-from lib.jacktook.utils import (  # noqa: E402
-    JACKTOOK_BURST_ADOON_ID,
-    JACKTOOK_PROVIDER_ADDON_IDS,
-    JACKTOOK_RADAR_ADDON_ID,
-    get_jacktook_provider_id,
-)
 
 
 def _get_jacktorr_addon():

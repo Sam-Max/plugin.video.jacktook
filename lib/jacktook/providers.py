@@ -1,15 +1,15 @@
-from ..utils.kodi.utils import (
-    JACKTOOK_PROVIDER_ADDON_IDS,
-    get_jacktook_provider_id,
-    kodilog,
-)
+from ..utils.kodi.utils import kodilog
 from .listener import ProviderListenerDialog
 from .provider_base import (
     ProviderResult,
     get_providers,
     send_to_providers,
 )
-from .utils import NoProvidersError
+from .utils import (
+    JACKTOOK_PROVIDER_ADDON_IDS,
+    NoProvidersError,
+    get_jacktook_provider_id,
+)
 
 BURST_SILENT_MIN_VERSION = (0, 0, 100)
 

@@ -23,9 +23,9 @@ def test_provider_base_import_chain_stays_inside_jacktook_package():
         seen.add(module)
         for node in _imports(module):
             if isinstance(node, ast.ImportFrom) and node.level >= 2:
-                offenders.append("%s: from %s%s" % (module, "." * node.level, node.module or ""))
+                offenders.append(f"{module}: from {'.' * node.level}{node.module or ''}")
             elif isinstance(node, ast.ImportFrom) and node.level == 1 and node.module:
                 todo.append(node.module.split(".")[0])
             names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""]
-            offenders += ["%s: import %s" % (module, n) for n in names if n == "lib" or n.startswith("lib.")]
+            offenders += [f"{module}: import {n}" for n in names if n == "lib" or n.startswith("lib.")]
     assert offenders == []
