@@ -1700,7 +1700,15 @@ def get_state_string(state):
     return translation(30660)
 
 
-JACKTORR_BUILTIN_PLATFORMS = ("android_arm", "android_arm64", "linux_x64")
+JACKTORR_BUILTIN_PLATFORMS = (
+    "android_arm",
+    "android_arm64",
+    "linux_x64",
+    "linux_arm64",
+    "linux_armv7",
+    "windows_x64",
+    "windows_x86",
+)
 
 
 def jacktorr_builtin_torrserver_active():
@@ -1711,7 +1719,9 @@ def jacktorr_builtin_torrserver_active():
     One toggle, ``builtin_torrserver``, serves every platform; the
     ``builtin_torrserver_platform`` select overrides detection ("Auto" or any
     unknown value detects). Older JackTorr versions without that select only
-    ran the server on Android, so Linux needs the select to exist.
+    ran the server on Android, so Linux and Windows need the select to exist.
+    Linux ARM is detected by CPU (JackTorr's ARM binaries are static) and
+    Windows by the system architecture, not by Kodi's bitness.
     """
     if not get_jacktorr_setting("builtin_torrserver"):
         return False
@@ -1721,12 +1731,21 @@ def jacktorr_builtin_torrserver_active():
     machine = platform.machine().lower()
     if "ANDROID_STORAGE" in os.environ:
         return "arm" in machine or "aarch" in machine
-    return bool(
-        choice
-        and platform.system().lower() == "linux"
-        and machine in ("x86_64", "amd64")
-        and sys.maxsize > 2**32
-    )
+    if not choice:
+        return False
+    system = platform.system().lower()
+    if system == "windows":
+        arch = (
+            os.environ.get("PROCESSOR_ARCHITEW6432")
+            or os.environ.get("PROCESSOR_ARCHITECTURE")
+            or ""
+        ).upper()
+        return arch in ("AMD64", "X86")
+    if system != "linux":
+        return False
+    if machine in ("x86_64", "amd64"):
+        return sys.maxsize > 2**32
+    return machine in ("aarch64", "arm64") or machine.startswith("armv7") or machine == "armv8l"
 
 
 def get_service_host():
