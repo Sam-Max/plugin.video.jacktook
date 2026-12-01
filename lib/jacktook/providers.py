@@ -1,4 +1,8 @@
-from ..utils.kodi.utils import JACKTOOK_BURST_ADOON_ID, kodilog
+from ..utils.kodi.utils import (
+    JACKTOOK_PROVIDER_ADDON_IDS,
+    get_jacktook_provider_id,
+    kodilog,
+)
 from .listener import ProviderListenerDialog
 from .provider_base import (
     ProviderResult,
@@ -10,12 +14,12 @@ from .utils import NoProvidersError
 BURST_SILENT_MIN_VERSION = (0, 0, 100)
 
 
-def _burst_supports_silent():
+def _burst_supports_silent(addon_id=None):
     """Older Burst builds do not accept the ``silent`` keyword."""
     try:
         from xbmcaddon import Addon
 
-        version = str(Addon(JACKTOOK_BURST_ADOON_ID).getAddonInfo("version"))
+        version = str(Addon(addon_id or get_jacktook_provider_id()).getAddonInfo("version"))
         parts = tuple(int(part) for part in version.split(".") if part.isdigit())
         return parts >= BURST_SILENT_MIN_VERSION
     except Exception:
@@ -56,14 +60,15 @@ def search(method, *args, **kwargs):
         raise NoProvidersError("No providers available")
 
     with ProviderListenerDialog(providers, method, timeout=30, silent=silent) as listener:
-        other_providers = [p for p in providers if p != JACKTOOK_BURST_ADOON_ID]
+        other_providers = [p for p in providers if p not in JACKTOOK_PROVIDER_ADDON_IDS]
         if other_providers:
             send_to_providers(other_providers, method, *args, **kwargs)
-        if JACKTOOK_BURST_ADOON_ID in providers:
+        radar_id = get_jacktook_provider_id(providers)
+        if radar_id in providers:
             burst_kwargs = dict(kwargs)
-            if _burst_supports_silent():
+            if _burst_supports_silent(radar_id):
                 burst_kwargs["silent"] = silent
-            send_to_providers([JACKTOOK_BURST_ADOON_ID], method, *args, **burst_kwargs)
+            send_to_providers([radar_id], method, *args, **burst_kwargs)
 
     results = []
     for provider, provider_results in listener.data.items():

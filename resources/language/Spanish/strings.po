@@ -232,7 +232,7 @@ msgid "Cache cleared"
 msgstr "Cache limpiada"
 
 msgctxt "#30249"
-msgid "Addon Jacktook Burst not found - (script.jacktook.burst)"
+msgid "Addon Jacktook Radar not found - (script.jacktook.radar)"
 msgstr "Addon Jacktook Burst no encontrado - (script.jacktook.burst)"
 
 msgctxt "#30250"
@@ -264,7 +264,7 @@ msgid "Do you want to install Torrest?"
 msgstr "¿Quieres instalar Torrest?"
 
 msgctxt "#30257"
-msgid "Do you want to install Jacktook Burst?"
+msgid "Do you want to install Jacktook Radar?"
 msgstr "¿Quieres instalar Jacktook Burst?"
 
 msgctxt "#30258"
@@ -708,11 +708,11 @@ msgid "Manifest Url"
 msgstr "URL del manifiesto"
 
 msgctxt "#30780"
-msgid "Jacktook Burst Configuration"
+msgid "Jacktook Radar Configuration"
 msgstr "Configuración de Jacktook Burst"
 
 msgctxt "#30781"
-msgid "Burst Configuration"
+msgid "Radar Configuration"
 msgstr "Configuración de Burst"
 
 msgctxt "#30782"

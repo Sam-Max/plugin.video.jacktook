@@ -49,7 +49,14 @@ TORREST_ADDON_ID = "plugin.video.torrest"
 JACKTORR_ADDON_ID = "plugin.video.jacktorr"
 ELEMENTUM_ADDON_ID = "plugin.video.elementum"
 YOUTUBE_ADDON_ID = "plugin.video.youtube"
-JACKTOOK_BURST_ADOON_ID = "script.jacktook.burst"
+# Provider ids live in lib/jacktook/utils.py: that package is also imported as the
+# top-level `jacktook` module by provider addons, so it cannot import from lib.utils.
+from lib.jacktook.utils import (  # noqa: E402
+    JACKTOOK_BURST_ADOON_ID,
+    JACKTOOK_PROVIDER_ADDON_IDS,
+    JACKTOOK_RADAR_ADDON_ID,
+    get_jacktook_provider_id,
+)
 
 
 def _get_jacktorr_addon():
@@ -258,7 +265,7 @@ def clear_property(prop):
 
 def burst_addon_settings():
     close_all_dialog()
-    xbmc.executebuiltin(f"Addon.OpenSettings({JACKTOOK_BURST_ADOON_ID})")
+    xbmc.executebuiltin(f"Addon.OpenSettings({get_jacktook_provider_id()})")
 
 
 def get_kodi_version():
@@ -304,7 +311,7 @@ def is_elementum_addon():
 
 
 def is_burst_addon():
-    return xbmc.getCondVisibility(f"System.HasAddon({JACKTOOK_BURST_ADOON_ID})")
+    return xbmc.getCondVisibility(f"System.HasAddon({get_jacktook_provider_id()})")
 
 
 def enable_addon(addon_id: str):
