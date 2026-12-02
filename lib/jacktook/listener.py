@@ -10,6 +10,7 @@ class ProviderListenerDialog(ProviderListener):
         self._total = len(providers)
         self._count = 0
         self._silent = silent
+        self.snapshot = {}
         self._dialog = None if silent else DialogProgressBG()
 
     def on_receive(self, sender):
@@ -27,5 +28,9 @@ class ProviderListenerDialog(ProviderListener):
         try:
             return super().__exit__(exc_type, exc_val, exc_tb)
         finally:
+            # Stop accepting callbacks before closing the dialog or waiting for Radar.
+            with self._lock:
+                self._waiting.clear()
+                self.snapshot = self._data.copy()
             if self._dialog:
                 self._dialog.close()

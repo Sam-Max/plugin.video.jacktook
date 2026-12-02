@@ -44,10 +44,6 @@ class ResolveTimeoutError(Exception):
     pass
 
 
-class NoProvidersError(Exception):
-    pass
-
-
 def assure_str(s):
     return s
 
@@ -58,3 +54,9 @@ def str_to_bytes(s):
 
 def bytes_to_str(b):
     return b.decode()
+
+
+JACKTOOK_RADAR_ADDON_ID = "script.jacktook.radar"
+JACKTOOK_BURST_ADOON_ID = "script.jacktook.burst"
+# Radar and its former Burst add-on ID must never use the RunScript protocol.
+RADAR_ADDON_IDS = (JACKTOOK_RADAR_ADDON_ID, JACKTOOK_BURST_ADOON_ID)

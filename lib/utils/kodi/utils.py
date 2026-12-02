@@ -35,6 +35,8 @@ from xbmcvfs import (
 )
 
 from lib.db.cached import cache
+from lib.jacktook.utils import JACKTOOK_BURST_ADOON_ID as JACKTOOK_BURST_ADOON_ID
+from lib.jacktook.utils import JACKTOOK_RADAR_ADDON_ID
 from lib.utils.kodi.logging import kodilog
 
 _URL = sys.argv[0]
@@ -49,7 +51,6 @@ TORREST_ADDON_ID = "plugin.video.torrest"
 JACKTORR_ADDON_ID = "plugin.video.jacktorr"
 ELEMENTUM_ADDON_ID = "plugin.video.elementum"
 YOUTUBE_ADDON_ID = "plugin.video.youtube"
-JACKTOOK_BURST_ADOON_ID = "script.jacktook.burst"
 
 
 def _get_jacktorr_addon():
@@ -258,7 +259,7 @@ def clear_property(prop):
 
 def burst_addon_settings():
     close_all_dialog()
-    xbmc.executebuiltin(f"Addon.OpenSettings({JACKTOOK_BURST_ADOON_ID})")
+    xbmc.executebuiltin(f"Addon.OpenSettings({JACKTOOK_RADAR_ADDON_ID})")
 
 
 def get_kodi_version():
@@ -303,8 +304,8 @@ def is_elementum_addon():
     return _is_addon_enabled(ELEMENTUM_ADDON_ID)
 
 
-def is_burst_addon():
-    return xbmc.getCondVisibility(f"System.HasAddon({JACKTOOK_BURST_ADOON_ID})")
+def is_radar_addon_enabled() -> bool:
+    return _is_addon_enabled(JACKTOOK_RADAR_ADDON_ID)
 
 
 def enable_addon(addon_id: str):

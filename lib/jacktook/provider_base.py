@@ -8,6 +8,7 @@ import xbmc
 
 from .utils import (
     ADDON_ID,
+    RADAR_ADDON_IDS,
     bytes_to_str,
     get_installed_addons,
     kodilog,
@@ -20,10 +21,11 @@ __all__ = ["Provider", "ProviderResult"]
 
 
 def get_providers():
+    installed = [p_id for p_id, _ in get_installed_addons(addon_type="xbmc.python.script")]
     return [
         p_id
-        for p_id, _ in get_installed_addons(addon_type="xbmc.python.script")
-        if p_id.startswith("script.jacktook.") and p_id != ADDON_ID
+        for p_id in installed
+        if p_id.startswith("script.jacktook.") and p_id != ADDON_ID and p_id not in RADAR_ADDON_IDS
     ]
 
 
