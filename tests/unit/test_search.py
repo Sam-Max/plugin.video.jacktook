@@ -845,7 +845,7 @@ def test_search_reconciles_new_settings_source_before_cache_and_eligibility():
         stored[key] = value
 
     def setting_side_effect(key, default=None):
-        return key == "jacktookburst_enabled"
+        return key == "radar_enabled"
 
     with patch("lib.search.cache") as mock_cache, patch(
         "lib.search.get_setting", side_effect=setting_side_effect
@@ -916,7 +916,7 @@ def test_search_cache_scope_changes_for_enabled_search_providers():
     settings = {
         "jackett_enabled": False,
         "prowlarr_enabled": False,
-        "jacktookburst_enabled": False,
+        "radar_enabled": False,
         "jackgram_enabled": False,
         "external_scraper_enabled": False,
         "stremio_enabled": False,
@@ -940,7 +940,7 @@ def test_search_cache_scope_changes_for_enabled_search_providers():
         for key in (
             "jackett_enabled",
             "prowlarr_enabled",
-            "jacktookburst_enabled",
+            "radar_enabled",
             "jackgram_enabled",
             "external_scraper_enabled",
             "stremio_enabled",

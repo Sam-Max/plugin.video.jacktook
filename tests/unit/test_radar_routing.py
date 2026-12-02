@@ -429,7 +429,7 @@ def test_saved_burst_source_routes_imdb_and_silent_through_search(routing, monke
 
     executor = Mock()
     executor.submit.side_effect = lambda function, *args, **kwargs: function(*args, **kwargs)
-    monkeypatch.setattr(search, "get_setting", lambda key: key == "jacktookburst_enabled")
+    monkeypatch.setattr(search, "get_setting", lambda key: key == "radar_enabled")
     monkeypatch.setattr(search.cache, "get", lambda _: '["Burst"]')
     tasks = []
     search._submit_search_tasks(

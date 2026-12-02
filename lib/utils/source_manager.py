@@ -9,7 +9,7 @@ BUILTIN_SOURCE_SETTINGS = [
     ("jackett_enabled", "Jackett"),
     ("prowlarr_enabled", "Prowlarr"),
     # Jacktook Radar: "Burst" is the saved key, shown as "Radar".
-    ("jacktookburst_enabled", "Burst"),
+    ("radar_enabled", "Burst"),
     ("jackgram_enabled", "Jackgram"),
     ("easynews_enabled", "Easynews"),
     ("stremio_enabled", "Stremio"),

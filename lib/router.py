@@ -982,8 +982,6 @@ def _route_core(action, params):
             "addon_update": addon_update,
             "show_changelog": show_changelog,
             "open_radar_config": open_radar_config,
-            # Former action name, kept for existing shortcuts.
-            "open_burst_config": open_radar_config,
             "kodi_logs": kodi_logs,
             "easynews_info": easynews_info,
             "choose_view": choose_view,

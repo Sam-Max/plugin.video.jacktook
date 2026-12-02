@@ -956,19 +956,19 @@
                     </dependencies>
                 </setting>
             </group>
-             <group id="jacktookburst" label="30780">
-                <setting id="jacktookburst_enabled" type="boolean" label="30734" help="30859">
+             <group id="radar" label="30780">
+                <setting id="radar_enabled" type="boolean" label="30734" help="30859">
                     <default>false</default>
                     <control type="toggle" />
                 </setting>
-                <setting id="burst_config" type="action" label="30781" help="30823">
+                <setting id="radar_config" type="action" label="30781" help="30823">
                     <data>RunPlugin(plugin://plugin.video.jacktook/?action=open_radar_config)</data>
                     <control type="button" format="action">
                         <close>false</close>
                     </control>
                     <dependencies>
                         <dependency type="visible">
-                            <condition operator="is" setting="jacktookburst_enabled">true</condition>
+                            <condition operator="is" setting="radar_enabled">true</condition>
                         </dependency>
                     </dependencies>
                 </setting>

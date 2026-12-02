@@ -33,7 +33,7 @@ def test_radar_results_are_labelled_radar_in_the_source_list():
 def test_source_manager_shows_radar_and_saves_the_burst_key(
     mock_cache, mock_listitem, mock_dialog_cls, mock_get_setting
 ):
-    mock_get_setting.side_effect = lambda key: key in ("jackett_enabled", "jacktookburst_enabled")
+    mock_get_setting.side_effect = lambda key: key in ("jackett_enabled", "radar_enabled")
     mock_cache.get.return_value = None
     dialog = MagicMock()
     dialog.multiselect.return_value = [0, 1]
@@ -51,14 +51,13 @@ def test_source_manager_shows_radar_and_saves_the_burst_key(
     assert (json.loads(selection) if isinstance(selection, str) else selection) == ["Jackett", "Burst"]
 
 
-@pytest.mark.parametrize("action", ["open_radar_config", "open_burst_config"])
-def test_radar_settings_action_and_its_former_name_open_radar_settings(monkeypatch, action):
+def test_radar_settings_action_opens_radar_settings(monkeypatch):
     import lib.navigation
     from lib.router import _route_core
 
     opened = Mock()
     monkeypatch.setattr(lib.navigation, "open_radar_config", opened)
-    _route_core(action, {})
+    _route_core("open_radar_config", {})
     opened.assert_called_once_with({})
 
 
@@ -66,6 +65,15 @@ def test_settings_open_radar_with_the_new_action():
     settings = (ROOT / "resources" / "settings.xml").read_text(encoding="utf-8")
     assert "action=open_radar_config" in settings
     assert "open_burst_config" not in settings
+
+
+def test_radar_setting_ids_do_not_mention_burst():
+    settings = (ROOT / "resources" / "settings.xml").read_text(encoding="utf-8")
+    ids = re.findall(r'<(?:setting|group) id="([^"]+)"', settings)
+    assert {"radar", "radar_enabled", "radar_config"} <= set(ids)
+    assert [i for i in ids if "burst" in i.lower()] == []
+    code = [p for p in (ROOT / "lib").rglob("*.py") if "jacktookburst" in p.read_text(encoding="utf-8")]
+    assert code == []
 
 
 def test_no_user_visible_text_mentions_burst():

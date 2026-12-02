@@ -134,7 +134,7 @@ class TestOpenSourceManagerDialog:
         self, mock_cache, mock_listitem, mock_dialog_cls, mock_get_setting
     ):
         def setting_side_effect(key):
-            return key in ("jackett_enabled", "jacktookburst_enabled")
+            return key in ("jackett_enabled", "radar_enabled")
 
         mock_get_setting.side_effect = setting_side_effect
         mock_cache.get.return_value = json.dumps(["Jackett", "Burst"])

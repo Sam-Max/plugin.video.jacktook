@@ -105,7 +105,7 @@ def _build_search_cache_scope(scoped_addon_url: str = "") -> str:
         "torrent": bool(get_setting("torrent_enable")),
         "jackett": bool(get_setting("jackett_enabled")),
         "prowlarr": bool(get_setting("prowlarr_enabled")),
-        "radar": bool(get_setting("jacktookburst_enabled")),
+        "radar": bool(get_setting("radar_enabled")),
         "jackgram": bool(get_setting("jackgram_enabled")),
         "external_scraper": bool(get_setting("external_scraper_enabled")),
         "stremio": bool(get_setting("stremio_enabled")),
@@ -159,7 +159,7 @@ def _search_worker_count() -> int:
 BUILTIN_INDEXER_SETTINGS = {
     Indexer.JACKETT: "jackett_enabled",
     Indexer.PROWLARR: "prowlarr_enabled",
-    Indexer.RADAR: "jacktookburst_enabled",
+    Indexer.RADAR: "radar_enabled",
     Indexer.JACKGRAM: "jackgram_enabled",
     Indexer.EASYNEWS: "easynews_enabled",
     Indexer.STREMIO: "stremio_enabled",
@@ -1186,7 +1186,7 @@ def _submit_search_tasks(
             add_task_if_enabled(
                 executor,
                 tasks,
-                "jacktookburst_enabled",
+                "radar_enabled",
                 Indexer.RADAR,
                 _perform_search,
                 dialog,
@@ -1448,7 +1448,7 @@ def _submit_search_tasks_managed(
         if _is_source_enabled(Indexer.RADAR):
             add_task_if_enabled_managed(
                 manager,
-                "jacktookburst_enabled",
+                "radar_enabled",
                 Indexer.RADAR,
                 _perform_search,
                 dialog,
