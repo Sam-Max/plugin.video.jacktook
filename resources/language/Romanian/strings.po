@@ -233,7 +233,7 @@ msgstr "Cache șters"
 
 msgctxt "#30249"
 msgid "Addon Jacktook Radar not found - (script.jacktook.radar)"
-msgstr "Nu s-a găsit add-on-ul Jacktook Burst - (script.jacktook.burst)"
+msgstr "Nu s-a găsit add-on-ul Jacktook Radar - (script.jacktook.radar)"
 
 msgctxt "#30250"
 msgid "Addon Torrest not found - (plugin.video.torrest)"
@@ -265,7 +265,7 @@ msgstr "Vrei să instalezi Torrest?"
 
 msgctxt "#30257"
 msgid "Do you want to install Jacktook Radar?"
-msgstr "Vrei să instalezi Jacktook Burst?"
+msgstr "Vrei să instalezi Jacktook Radar?"
 
 msgctxt "#30258"
 msgid "Invalid host for %s. Use http:// or https://"
@@ -722,11 +722,11 @@ msgstr "URL manifest"
 
 msgctxt "#30780"
 msgid "Jacktook Radar Configuration"
-msgstr "Configurează Jacktook Burst"
+msgstr "Configurează Jacktook Radar"
 
 msgctxt "#30781"
 msgid "Radar Configuration"
-msgstr "Configurează Burst"
+msgstr "Configurează Radar"
 
 msgctxt "#30782"
 msgid "User"
@@ -1393,8 +1393,8 @@ msgid "Sort results by criteria (e.g., 'date', 'title', 'size')."
 msgstr "Sortează rezultatele după criterii (ex: „dată”, „titlu”, „mărime”)."
 
 msgctxt "#30823"
-msgid "Configure Burst mode settings and providers."
-msgstr "Configurează modul Burst și furnizorii."
+msgid "Configure Jacktook Radar settings and providers."
+msgstr "Configurează setările și furnizorii Jacktook Radar."
 
 msgctxt "#30824"
 msgid "Enable Premiumize.me cloud service."
@@ -1537,8 +1537,8 @@ msgid "Your Client Key (required for metadata)"
 msgstr "Cheia ta client (necesară pentru metadate)"
 
 msgctxt "#30859"
-msgid "Enable Burst mode for accelerated searches."
-msgstr "Activează modul Burst pentru căutări rapide."
+msgid "Search torrent trackers with Jacktook Radar."
+msgstr "Caută pe trackere de torrente cu Jacktook Radar."
 
 msgctxt "#30860"
 msgid "Others"
@@ -4055,10 +4055,6 @@ msgstr "All-Debrid"
 msgctxt "#90659"
 msgid "Real-Debrid"
 msgstr "Real-Debrid"
-
-msgctxt "#90660"
-msgid "Getting results from providers..."
-msgstr "Se obțin rezultate de la provideri..."
 
 msgctxt "#90661"
 msgid "Jacktook [COLOR FFFF6B00]%s[/COLOR]"

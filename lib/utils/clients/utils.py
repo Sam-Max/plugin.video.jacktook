@@ -87,10 +87,10 @@ def build_zilean_client() -> Optional[object]:
     return Zilean(host, timeout, notification)
 
 
-def build_burst_client() -> object:
-    from lib.jacktook.client import Burst
+def build_radar_client() -> object:
+    from lib.jacktook.client import Radar
 
-    return Burst(notification)
+    return Radar(notification)
 
 
 def build_easynews_client() -> Optional[object]:
@@ -132,7 +132,7 @@ CLIENT_BUILDERS: Dict[str, Callable[[], Optional[object]]] = {
     Indexer.JACKETT: build_jackett_client,
     Indexer.PROWLARR: build_prowlarr_client,
     Indexer.JACKGRAM: build_jackgram_client,
-    Indexer.BURST: build_burst_client,
+    Indexer.RADAR: build_radar_client,
     Indexer.EASYNEWS: build_easynews_client,
     Indexer.EXTERNAL_SCRAPER: build_external_scraper_client,
 }

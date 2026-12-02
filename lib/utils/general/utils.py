@@ -252,7 +252,7 @@ class Indexer(Enum):
     JACKGRAM = "Jackgram"
     TELEGRAM = "Telegram"
     ELHOSTED = "Elfhosted"
-    BURST = "Burst"
+    RADAR = "Radar"
     ZILEAN = "Zilean"
     EASYNEWS = "Easynews"
     EXTERNAL_SCRAPER = "External Scraper"
@@ -309,7 +309,7 @@ torrent_indexers = [
     Indexer.TORRENTIO,
     Indexer.PEERFLIX,
     Indexer.ELHOSTED,
-    Indexer.BURST,
+    Indexer.RADAR,
     Indexer.EXTERNAL_SCRAPER,
 ]
 
@@ -1666,7 +1666,7 @@ def is_url(url):
 
 
 def split_url_headers(url: str) -> Tuple[str, Dict[str, str]]:
-    """Split Burst-style ``url|Header=value|Header=value`` locators.
+    """Split Radar-style ``url|Header=value|Header=value`` locators.
 
     Returns the bare URL and the parsed headers. Malformed chunks are ignored.
     """

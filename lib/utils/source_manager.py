@@ -8,7 +8,7 @@ from lib.utils.kodi.utils import kodilog
 BUILTIN_SOURCE_SETTINGS = [
     ("jackett_enabled", "Jackett"),
     ("prowlarr_enabled", "Prowlarr"),
-    ("jacktookburst_enabled", "Burst"),
+    ("radar_enabled", "Radar"),
     ("jackgram_enabled", "Jackgram"),
     ("easynews_enabled", "Easynews"),
     ("stremio_enabled", "Stremio"),

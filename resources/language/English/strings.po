@@ -1380,7 +1380,7 @@ msgid "Sort results by criteria (e.g., 'date', 'title', 'size')."
 msgstr ""
 
 msgctxt "#30823"
-msgid "Configure Burst mode settings and providers."
+msgid "Configure Jacktook Radar settings and providers."
 msgstr ""
 
 msgctxt "#30824"
@@ -1524,7 +1524,7 @@ msgid "Your Client Key (required for metadata)"
 msgstr ""
 
 msgctxt "#30859"
-msgid "Enable Burst mode for accelerated searches."
+msgid "Search torrent trackers with Jacktook Radar."
 msgstr ""
 
 msgctxt "#30860"
@@ -4066,10 +4066,6 @@ msgstr "All-Debrid"
 msgctxt "#90659"
 msgid "Real-Debrid"
 msgstr "Real-Debrid"
-
-msgctxt "#90660"
-msgid "Getting results from providers..."
-msgstr "Getting results from providers..."
 
 msgctxt "#90661"
 msgid "Jacktook [COLOR FFFF6B00]%s[/COLOR]"

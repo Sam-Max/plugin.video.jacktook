@@ -188,8 +188,8 @@ class BaseWindow(xbmcgui.WindowXMLDialog):
         # Prefer magnet in guid
         if guid.startswith("magnet:?"):
             magnet = guid
-        # Handle Burst indexer
-        elif indexer == Indexer.BURST or guid.endswith(".torrent"):
+        # Handle Radar results
+        elif indexer == Indexer.RADAR or guid.endswith(".torrent"):
             url = guid
         elif url.endswith(".torrent"):
             pass
