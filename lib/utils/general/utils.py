@@ -252,19 +252,10 @@ class Indexer(Enum):
     JACKGRAM = "Jackgram"
     TELEGRAM = "Telegram"
     ELHOSTED = "Elfhosted"
-    # Saved selections and cached results use the add-on's former name; see indexer_display_name().
-    RADAR = "Burst"
+    RADAR = "Radar"
     ZILEAN = "Zilean"
     EASYNEWS = "Easynews"
     EXTERNAL_SCRAPER = "External Scraper"
-
-
-INDEXER_LABELS = {Indexer.RADAR: "Radar"}
-
-
-def indexer_display_name(indexer):
-    """Return the display name of a stored indexer value."""
-    return INDEXER_LABELS.get(indexer, indexer)
 
 
 class SearchVariant(Enum):

@@ -124,7 +124,7 @@ def test_radar_and_external_receive_same_media_route(
         title="External title",
         type="Torrent",
         guid=OTHER_RESULT["guid"],
-        indexer="Burst",
+        indexer="Radar",
         provider="External tracker",
         size=524_288_000,
         seeders=7,
@@ -144,7 +144,7 @@ def test_radar_only_preserves_http_stream_bytes_and_uri_without_hash_fallback(ro
         TorrentStream(
             title="Radar title",
             type="Torrent",
-            indexer="Burst",
+            indexer="Radar",
             guid=URI,
             infoHash="",
             size=1_234_567_891,
@@ -424,13 +424,13 @@ def test_empty_or_failing_external_route_preserves_radar(routing, external_state
         assert routing.log.called
 
 
-def test_saved_burst_source_routes_imdb_and_silent_through_search(routing, monkeypatch):
+def test_saved_radar_source_routes_imdb_and_silent_through_search(routing, monkeypatch):
     from lib import search
 
     executor = Mock()
     executor.submit.side_effect = lambda function, *args, **kwargs: function(*args, **kwargs)
     monkeypatch.setattr(search, "get_setting", lambda key: key == "radar_enabled")
-    monkeypatch.setattr(search.cache, "get", lambda _: '["Burst"]')
+    monkeypatch.setattr(search.cache, "get", lambda _: '["Radar"]')
     tasks = []
     search._submit_search_tasks(
         executor,
@@ -450,6 +450,6 @@ def test_saved_burst_source_routes_imdb_and_silent_through_search(routing, monke
 
     routing.api.search_movie.assert_called_once_with("tt123", "Title", silent=True, deadline=ANY)
     assert len(tasks) == 1
-    assert [result.indexer for result in tasks[0]] == ["Burst"]
+    assert [result.indexer for result in tasks[0]] == ["Radar"]
     routing.builtin.assert_not_called()
     routing.dialog.assert_not_called()

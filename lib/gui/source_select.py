@@ -31,7 +31,6 @@ from lib.utils.general.utils import (
     get_info_hash_from_magnet,
     get_provider_color,
     get_random_color,
-    indexer_display_name,
     normalize_tv_data,
     safe_json_loads,
 )
@@ -63,7 +62,7 @@ def _get_source_indexer_label(source: TorrentStream, aliases: Dict) -> str:
         if source.addonInstanceLabel and source.addonName:
             return source.addonInstanceLabel.replace(source.addonName, current_alias, 1)
         return current_alias
-    return source.addonInstanceLabel or indexer_display_name(source.indexer)
+    return source.addonInstanceLabel or source.indexer
 
 
 class SourceSelect(BaseWindow):
@@ -182,12 +181,8 @@ class SourceSelect(BaseWindow):
                 "filter": lambda val: [s for s in self.sources if s.type == val],
             },
             "indexer": {
-                "items": lambda: sorted(
-                    {indexer_display_name(s.indexer) for s in self.sources if s.indexer}
-                ),
-                "filter": lambda val: [
-                    s for s in self.sources if indexer_display_name(s.indexer) == val
-                ],
+                "items": lambda: get_unique("indexer"),
+                "filter": lambda val: [s for s in self.sources if s.indexer == val],
             },
             "language": {
                 "items": self._get_all_languages,

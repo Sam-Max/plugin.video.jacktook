@@ -1,4 +1,4 @@
-"""User-visible Radar naming, with the saved "Burst" source key kept intact."""
+"""Radar naming: no Burst left in labels, settings, messages or source keys."""
 
 import json
 import re
@@ -10,15 +10,13 @@ import pytest
 
 from lib.domain.torrent import TorrentStream
 from lib.gui.source_select import _get_source_indexer_label
-from lib.utils.general.utils import Indexer, indexer_display_name
+from lib.utils.general.utils import Indexer
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_radar_keeps_the_saved_source_key_but_is_shown_as_radar():
-    assert Indexer.RADAR == "Burst"
-    assert indexer_display_name(Indexer.RADAR) == "Radar"
-    assert indexer_display_name("Jackett") == "Jackett"
+def test_radar_source_key_is_radar():
+    assert Indexer.RADAR == "Radar"
 
 
 def test_radar_results_are_labelled_radar_in_the_source_list():
@@ -30,7 +28,7 @@ def test_radar_results_are_labelled_radar_in_the_source_list():
 @patch("lib.gui.source_manager_dialog.xbmcgui.Dialog")
 @patch("lib.gui.source_manager_dialog.xbmcgui.ListItem")
 @patch("lib.gui.source_manager_dialog.cache")
-def test_source_manager_shows_radar_and_saves_the_burst_key(
+def test_source_manager_shows_and_saves_radar(
     mock_cache, mock_listitem, mock_dialog_cls, mock_get_setting
 ):
     mock_get_setting.side_effect = lambda key: key in ("jackett_enabled", "radar_enabled")
@@ -48,7 +46,7 @@ def test_source_manager_shows_radar_and_saves_the_burst_key(
     labels = [call.kwargs.get("label", call.args[0] if call.args else "") for call in mock_listitem.call_args_list]
     assert labels == ["Jackett", "Radar"]
     selection = saved["source_manager_selection"]
-    assert (json.loads(selection) if isinstance(selection, str) else selection) == ["Jackett", "Burst"]
+    assert (json.loads(selection) if isinstance(selection, str) else selection) == ["Jackett", "Radar"]
 
 
 def test_radar_settings_action_opens_radar_settings(monkeypatch):

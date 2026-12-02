@@ -8,8 +8,7 @@ from lib.utils.kodi.utils import kodilog
 BUILTIN_SOURCE_SETTINGS = [
     ("jackett_enabled", "Jackett"),
     ("prowlarr_enabled", "Prowlarr"),
-    # Jacktook Radar: "Burst" is the saved key, shown as "Radar".
-    ("radar_enabled", "Burst"),
+    ("radar_enabled", "Radar"),
     ("jackgram_enabled", "Jackgram"),
     ("easynews_enabled", "Easynews"),
     ("stremio_enabled", "Stremio"),

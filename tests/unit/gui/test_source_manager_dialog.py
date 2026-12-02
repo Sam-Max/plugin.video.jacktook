@@ -57,7 +57,7 @@ class TestOpenSourceManagerDialog:
         labels = [call.kwargs.get("label", call.args[0] if call.args else "") for call in calls]
         assert "Jackett" in labels
         assert "Prowlarr" in labels
-        assert "Burst" not in labels
+        assert "Radar" not in labels
         assert "Jackgram" not in labels
 
     @patch("lib.gui.source_manager_dialog.get_setting")
@@ -137,7 +137,7 @@ class TestOpenSourceManagerDialog:
             return key in ("jackett_enabled", "radar_enabled")
 
         mock_get_setting.side_effect = setting_side_effect
-        mock_cache.get.return_value = json.dumps(["Jackett", "Burst"])
+        mock_cache.get.return_value = json.dumps(["Jackett", "Radar"])
         mock_dialog = MagicMock()
         mock_dialog.multiselect.return_value = None
         mock_dialog_cls.return_value = mock_dialog
@@ -179,11 +179,11 @@ class TestOpenSourceManagerDialog:
         saved_calls = {
             call.args[0]: json.loads(call.args[1]) for call in mock_cache.set.call_args_list[-2:]
         }
-        assert saved_calls["source_manager_selection"] == ["Jackett", "Burst"]
+        assert saved_calls["source_manager_selection"] == ["Jackett", "Radar"]
         assert saved_calls["source_manager_known_keys"] == [
             "Jackett",
             "Prowlarr",
-            "Burst",
+            "Radar",
             "Jackgram",
             "Easynews",
             "External Scraper",

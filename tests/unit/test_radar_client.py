@@ -48,7 +48,7 @@ def test_parse_response_valid_results(burst_client):
     assert parsed[0].seeders == 100
     assert parsed[0].peers == 50
     assert parsed[0].size == 1610612736  # 1.5 GB in bytes
-    assert parsed[0].indexer == "Burst"
+    assert parsed[0].indexer == "Radar"
     assert parsed[0].provider == "1337x"
     assert parsed[1].title == "Movie 2024 720p"
     assert parsed[1].size == 838860800  # 800 MB in bytes

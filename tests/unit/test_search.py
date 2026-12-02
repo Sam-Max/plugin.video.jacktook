@@ -861,8 +861,8 @@ def test_search_reconciles_new_settings_source_before_cache_and_eligibility():
         assert _is_source_enabled(Indexer.PROWLARR) is False
 
     saved = {call.args[0]: json.loads(call.args[1]) for call in mock_cache.set.call_args_list}
-    assert saved["source_manager_selection"] == ["Jackett", "Burst"]
-    assert saved["source_manager_known_keys"] == ["Jackett", "Prowlarr", "Burst"]
+    assert saved["source_manager_selection"] == ["Jackett", "Radar"]
+    assert saved["source_manager_known_keys"] == ["Jackett", "Prowlarr", "Radar"]
 
 
 def test_search_preserves_explicit_empty_source_selection():
