@@ -23,7 +23,7 @@
 ## Features
 
 ### 🔍 Search & Scraping
-- **Aggregated Sources**: Stremio Addons, Jacktook Burst, Jackgram, Jackett, Prowlarr, Usenet, Debrid Services.
+- **Aggregated Sources**: Stremio Addons, Jacktook Radar, Jackgram, Jackett, Prowlarr, Usenet, Debrid Services.
 - **Debrid Support**: Native support for RealDebrid, AllDebrid, Premiumize, OffCloud, Torbox.
 - **Torrent Scraping**: Integration with Jackett and Prowlarr for torrent sources.
 - **Search Modes**: Use **Search modes → Search with original title** from a movie's context menu to search without the TMDB year when it differs from release titles.
@@ -76,6 +76,10 @@
 ## 📥 Installation
 
 The recommended installation method is via the official repository to ensure you receive automatic updates.
+
+Jacktook requires **Jacktook Radar 0.1.0 or newer** (`script.jacktook.radar`).
+Radar 0.1.0 must be available in the Kodi repository before releasing a Jacktook version that requires it.
+Jacktook uses Radar's Python API and passes its 30-second search deadline so Radar can close its own progress dialog before returning. The old Burst add-on cannot substitute for Radar.
 
 1.  **Download the Repository**: [Sam-Max Repository](https://github.com/Sam-Max/repository.jacktook)
 2.  **Install via Kodi**: `Add-ons > Install from zip file`

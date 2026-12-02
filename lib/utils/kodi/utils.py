@@ -35,13 +35,8 @@ from xbmcvfs import (
 )
 
 from lib.db.cached import cache
-
-# The provider ids and resolver live in lib/jacktook/utils.py because provider
-# addons import that package as the top-level `jacktook` module.
-from lib.jacktook.utils import (
-    JACKTOOK_BURST_ADOON_ID as JACKTOOK_BURST_ADOON_ID,  # backward-compatible name
-)
-from lib.jacktook.utils import get_jacktook_provider_id
+from lib.jacktook.utils import JACKTOOK_BURST_ADOON_ID as JACKTOOK_BURST_ADOON_ID
+from lib.jacktook.utils import JACKTOOK_RADAR_ADDON_ID
 from lib.utils.kodi.logging import kodilog
 
 _URL = sys.argv[0]
@@ -264,7 +259,7 @@ def clear_property(prop):
 
 def burst_addon_settings():
     close_all_dialog()
-    xbmc.executebuiltin(f"Addon.OpenSettings({get_jacktook_provider_id()})")
+    xbmc.executebuiltin(f"Addon.OpenSettings({JACKTOOK_RADAR_ADDON_ID})")
 
 
 def get_kodi_version():
@@ -309,8 +304,8 @@ def is_elementum_addon():
     return _is_addon_enabled(ELEMENTUM_ADDON_ID)
 
 
-def is_burst_addon():
-    return xbmc.getCondVisibility(f"System.HasAddon({get_jacktook_provider_id()})")
+def is_radar_addon_enabled() -> bool:
+    return _is_addon_enabled(JACKTOOK_RADAR_ADDON_ID)
 
 
 def enable_addon(addon_id: str):

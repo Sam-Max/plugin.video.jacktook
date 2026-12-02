@@ -8,10 +8,9 @@ import xbmc
 
 from .utils import (
     ADDON_ID,
-    JACKTOOK_PROVIDER_ADDON_IDS,
+    RADAR_ADDON_IDS,
     bytes_to_str,
     get_installed_addons,
-    get_jacktook_provider_id,
     kodilog,
     notify_all,
     run_script,
@@ -22,16 +21,11 @@ __all__ = ["Provider", "ProviderResult"]
 
 
 def get_providers():
-    # Only the active Radar id is a provider; the legacy Burst stub is skipped
-    # once Radar is installed so it is never queried twice.
     installed = [p_id for p_id, _ in get_installed_addons(addon_type="xbmc.python.script")]
-    radar_id = get_jacktook_provider_id(installed)
     return [
         p_id
         for p_id in installed
-        if p_id.startswith("script.jacktook.")
-        and p_id != ADDON_ID
-        and (p_id not in JACKTOOK_PROVIDER_ADDON_IDS or p_id == radar_id)
+        if p_id.startswith("script.jacktook.") and p_id != ADDON_ID and p_id not in RADAR_ADDON_IDS
     ]
 
 

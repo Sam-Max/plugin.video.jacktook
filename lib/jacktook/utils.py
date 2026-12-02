@@ -44,10 +44,6 @@ class ResolveTimeoutError(Exception):
     pass
 
 
-class NoProvidersError(Exception):
-    pass
-
-
 def assure_str(s):
     return s
 
@@ -61,24 +57,6 @@ def bytes_to_str(b):
 
 
 JACKTOOK_RADAR_ADDON_ID = "script.jacktook.radar"
-# Legacy id of Jacktook Radar; kept as a fallback during the rename transition.
 JACKTOOK_BURST_ADOON_ID = "script.jacktook.burst"
-# Provider ids in order of preference.
-JACKTOOK_PROVIDER_ADDON_IDS = (JACKTOOK_RADAR_ADDON_ID, JACKTOOK_BURST_ADOON_ID)
-
-
-def get_jacktook_provider_id(installed_ids=None) -> str:
-    """Return the id of the active Jacktook Radar provider addon.
-
-    Prefers ``script.jacktook.radar`` when installed, otherwise falls back to
-    the legacy ``script.jacktook.burst`` id (also when neither is installed).
-    ``installed_ids`` lets callers that already listed the installed addons
-    resolve against that list instead of querying Kodi again.
-    """
-    for addon_id in JACKTOOK_PROVIDER_ADDON_IDS:
-        if installed_ids is not None:
-            if addon_id in installed_ids:
-                return addon_id
-        elif xbmc.getCondVisibility(f"System.HasAddon({addon_id})"):
-            return addon_id
-    return JACKTOOK_BURST_ADOON_ID
+# Radar and its former Burst add-on ID must never use the RunScript protocol.
+RADAR_ADDON_IDS = (JACKTOOK_RADAR_ADDON_ID, JACKTOOK_BURST_ADOON_ID)

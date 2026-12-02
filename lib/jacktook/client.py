@@ -1,13 +1,9 @@
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, List, Optional, Tuple, Union
 
 from ..clients.base import BaseClient, TorrentStream
 from ..utils.kodi.utils import convert_size_to_bytes, get_setting
-from .providers import (
-    burst_search,
-    burst_search_episode,
-    burst_search_movie,
-    burst_search_season,
-)
+from .provider_base import ProviderResult
+from .providers import search as search_providers
 
 
 class Burst(BaseClient):
@@ -24,24 +20,33 @@ class Burst(BaseClient):
         episode: Optional[int],
         silent: bool = False,
         **kwargs: Any,
-    ) -> Optional[List[TorrentStream]]:
+    ) -> List[TorrentStream]:
+        # The search dispatcher supplies an IMDb ID in BaseClient's tmdb_id slot.
+        imdb_id = tmdb_id
+        args: Tuple[Union[str, int], ...]
         try:
             if mode == "tv" or media_type == "tv":
+                if season is None:
+                    return []
                 if get_setting("include_season_packs"):
-                    results = burst_search_season(tmdb_id, query, season, silent=silent)
+                    method, args = "search_season", (imdb_id, query, int(season))
+                elif episode is not None:
+                    method, args = "search_episode", (imdb_id, query, int(season), int(episode))
                 else:
-                    results = burst_search_episode(tmdb_id, query, season, episode, silent=silent)
+                    return []
             elif mode == "movies" or media_type == "movies":
-                results = burst_search_movie(tmdb_id, query, silent=silent)
+                method, args = "search_movie", (imdb_id, query)
             else:
-                results = burst_search(query, silent=silent)
-            if results:
-                results = self.parse_response(results)
-            return results
-        except Exception as e:
-            self.handle_exception(f"Burst error: {e!s}")
+                method, args = "search", (query,)
+            radar_results, external_results, answered = search_providers(method, *args, silent=silent)
+        except (ValueError, TypeError) as error:
+            self.handle_exception(f"Burst search failed ({type(error).__name__})")
+            return []
+        if answered and not radar_results and not external_results:
+            self.handle_exception("Burst error: No results found")
+        return radar_results + self.parse_response(external_results)
 
-    def parse_response(self, res: List[Dict[str, Any]]) -> List[TorrentStream]:
+    def parse_response(self, res: List[ProviderResult]) -> List[TorrentStream]:
         results = []
         for r in res:
             try:
