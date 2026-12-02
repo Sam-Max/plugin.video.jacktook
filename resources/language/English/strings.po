@@ -660,7 +660,7 @@ msgid "Torrentio Providers"
 msgstr ""
 
 msgctxt "#30767"
-msgid "Jackgram Configuration"
+msgid "Jackgram"
 msgstr ""
 
 msgctxt "#30768"
@@ -692,11 +692,11 @@ msgid "Zilean Timeout"
 msgstr ""
 
 msgctxt "#30775"
-msgid "Jackett Configuration"
+msgid "Jackett"
 msgstr ""
 
 msgctxt "#30776"
-msgid "Prowlarr Configuration"
+msgid "Prowlarr"
 msgstr ""
 
 msgctxt "#30777"
@@ -708,7 +708,7 @@ msgid "Manifest Url"
 msgstr ""
 
 msgctxt "#30780"
-msgid "Jacktook Radar Configuration"
+msgid "Jacktook Radar"
 msgstr ""
 
 msgctxt "#30781"
@@ -2112,7 +2112,7 @@ msgid "Auto download subtitles"
 msgstr ""
 
 msgctxt "#90123"
-msgid "Stremio Timeout"
+msgid "Addon request timeout (seconds)"
 msgstr ""
 
 msgctxt "#90124"
@@ -4652,7 +4652,7 @@ msgid "Stremio: Rename & Customization"
 msgstr ""
 
 msgctxt "#90835"
-msgid "Stremio: Search & Behavior"
+msgid "Stremio: Cache & Diagnostics"
 msgstr ""
 
 msgctxt "#90300"
@@ -5040,3 +5040,11 @@ msgstr ".torrent file"
 msgctxt "#91080"
 msgid "Enter magnet or URL"
 msgstr "Enter magnet or URL"
+
+msgctxt "#91081"
+msgid "Addon Requests"
+msgstr "Addon Requests"
+
+msgctxt "#91082"
+msgid "Maximum time to wait for each addon request. Applies to Stremio and Nuvio addons and to OpenSubStremio subtitles."
+msgstr "Maximum time to wait for each addon request. Applies to Stremio and Nuvio addons and to OpenSubStremio subtitles."

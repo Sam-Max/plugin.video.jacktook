@@ -120,7 +120,7 @@ def test_nuvio_settings_follow_stremio_in_sources_category():
     nuvio_group = sources.find("group[@id='nuvio']")
 
     assert tree.findall(".//group[@id='nuvio']") == [nuvio_group]
-    assert groups[groups.index(nuvio_group) - 1].get("id") == "stremio_general"
+    assert groups[groups.index(nuvio_group) - 1].get("id") == "stremio_search_behavior"
 
 
 def test_nuvio_settings_describe_qr_account_connection():
@@ -234,3 +234,56 @@ def test_clear_search_cache_action_is_routed_and_translated():
         content = catalogue.read_text(encoding="utf-8")
         for string_id in (91068, 91069, 91070):
             assert content.count(f'msgctxt "#{string_id}"') == 1, catalogue
+
+
+def test_sources_groups_keep_each_provider_contiguous():
+    tree = ET.parse(SETTINGS_XML)
+    category = tree.find(".//category[@id='sources_category']")
+
+    group_ids = [group.get("id") for group in category.findall("group")]
+
+    assert group_ids == [
+        "stremio_general",
+        "stremio_addons_management",
+        "stremio_catalogs_visibility",
+        "stremio_rename_customization",
+        "stremio_search_behavior",
+        "nuvio",
+        "nuvio_addons",
+        "addon_requests",
+        "jackett",
+        "prowlarr",
+        "radar",
+        "jackgram",
+        "external_scraper",
+    ]
+
+
+def test_sources_group_labels_are_consistent():
+    tree = ET.parse(SETTINGS_XML)
+    category = tree.find(".//category[@id='sources_category']")
+
+    labels = {
+        group.get("id"): _english_label(group.get("label")) for group in category.findall("group")
+    }
+
+    assert labels["stremio_search_behavior"] == "Stremio: Cache & Diagnostics"
+    assert labels["addon_requests"] == "Addon Requests"
+    assert labels["jackett"] == "Jackett"
+    assert labels["prowlarr"] == "Prowlarr"
+    assert labels["radar"] == "Jacktook Radar"
+    assert labels["jackgram"] == "Jackgram"
+    assert labels["external_scraper"] == "External Scraper"
+
+
+def test_shared_addon_timeout_lives_in_addon_requests_group():
+    tree = ET.parse(SETTINGS_XML)
+    group = tree.find(".//group[@id='addon_requests']")
+    timeout = group.find("setting[@id='stremio_timeout']")
+
+    assert timeout is not None
+    assert _english_label(timeout.get("label")) == "Addon request timeout (seconds)"
+    assert "Nuvio" in _english_label(timeout.get("help"))
+    assert (
+        tree.find(".//group[@id='stremio_search_behavior']/setting[@id='stremio_timeout']") is None
+    )
