@@ -3,6 +3,7 @@ import os
 import xbmcgui
 
 from lib.db.cached import cache
+from lib.utils.general.utils import indexer_display_name
 from lib.utils.kodi.settings import get_setting
 from lib.utils.kodi.utils import ADDON_PATH, kodilog, translation
 from lib.utils.source_manager import (
@@ -105,7 +106,7 @@ def _build_source_items():
             continue
 
         icon_path = _get_icon_path(display_name)
-        li = xbmcgui.ListItem(label=display_name)
+        li = xbmcgui.ListItem(label=indexer_display_name(display_name))
         li.setArt({"icon": icon_path})
         items.append(li)
         cache_keys.append(display_name)

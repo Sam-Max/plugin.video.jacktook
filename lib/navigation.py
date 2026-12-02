@@ -94,7 +94,7 @@ from lib.utils.kodi.utils import (
     add_directory_items_batch,
     apply_section_view,
     build_url,
-    burst_addon_settings,
+    radar_addon_settings,
     capture_current_view_id,
     clear_cached_settings,
     dialog_text,
@@ -1989,8 +1989,8 @@ def offcloud_info(params):
     return debrid_navigation.offcloud_info(params)
 
 
-def open_burst_config(params):
-    burst_addon_settings()
+def open_radar_config(params):
+    radar_addon_settings()
 
 
 def torrentio_selection(params):

@@ -1,12 +1,13 @@
 from typing import Any, Callable, List, Optional, Tuple, Union
 
 from ..clients.base import BaseClient, TorrentStream
+from ..utils.general.utils import Indexer
 from ..utils.kodi.utils import convert_size_to_bytes, get_setting
 from .provider_base import ProviderResult
 from .providers import search as search_providers
 
 
-class Burst(BaseClient):
+class Radar(BaseClient):
     def __init__(self, notification: Callable) -> None:
         super().__init__("", notification)
 
@@ -40,10 +41,10 @@ class Burst(BaseClient):
                 method, args = "search", (query,)
             radar_results, external_results, answered = search_providers(method, *args, silent=silent)
         except (ValueError, TypeError) as error:
-            self.handle_exception(f"Burst search failed ({type(error).__name__})")
+            self.handle_exception(f"Radar search failed ({type(error).__name__})")
             return []
         if answered and not radar_results and not external_results:
-            self.handle_exception("Burst error: No results found")
+            self.handle_exception("Radar error: No results found")
         return radar_results + self.parse_response(external_results)
 
     def parse_response(self, res: List[ProviderResult]) -> List[TorrentStream]:
@@ -62,7 +63,7 @@ class Burst(BaseClient):
                     TorrentStream(
                         title=getattr(r, "title", ""),
                         type="Torrent",
-                        indexer="Burst",
+                        indexer=Indexer.RADAR,
                         guid=getattr(r, "guid", ""),
                         infoHash="",
                         size=size,
@@ -76,7 +77,7 @@ class Burst(BaseClient):
                 )
             except (ValueError, TypeError) as e:
                 self.handle_exception(
-                    f"Burst parse error for result {getattr(r, 'title', '?')}: {e}"
+                    f"Radar parse error for result {getattr(r, 'title', '?')}: {e}"
                 )
                 continue
         return results

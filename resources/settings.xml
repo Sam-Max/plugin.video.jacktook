@@ -962,7 +962,7 @@
                     <control type="toggle" />
                 </setting>
                 <setting id="burst_config" type="action" label="30781" help="30823">
-                    <data>RunPlugin(plugin://plugin.video.jacktook/?action=open_burst_config)</data>
+                    <data>RunPlugin(plugin://plugin.video.jacktook/?action=open_radar_config)</data>
                     <control type="button" format="action">
                         <close>false</close>
                     </control>

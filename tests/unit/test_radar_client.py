@@ -3,12 +3,12 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from lib.domain.torrent import TorrentStream
-from lib.jacktook.client import Burst
+from lib.jacktook.client import Radar
 
 
 @pytest.fixture
 def burst_client():
-    return Burst(notification=MagicMock())
+    return Radar(notification=MagicMock())
 
 
 class MockProviderResult:
@@ -95,7 +95,7 @@ def test_parse_response_with_string_seeders_peers(burst_client):
 
 @patch("lib.clients.base.notification")
 def test_parse_response_with_invalid_seeders_skips_result(mock_notification):
-    burst_client = Burst(notification=MagicMock())
+    burst_client = Radar(notification=MagicMock())
     results = [
         MockProviderResult(
             title="Valid Movie",

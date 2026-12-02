@@ -105,7 +105,7 @@ def _build_search_cache_scope(scoped_addon_url: str = "") -> str:
         "torrent": bool(get_setting("torrent_enable")),
         "jackett": bool(get_setting("jackett_enabled")),
         "prowlarr": bool(get_setting("prowlarr_enabled")),
-        "burst": bool(get_setting("jacktookburst_enabled")),
+        "radar": bool(get_setting("jacktookburst_enabled")),
         "jackgram": bool(get_setting("jackgram_enabled")),
         "external_scraper": bool(get_setting("external_scraper_enabled")),
         "stremio": bool(get_setting("stremio_enabled")),
@@ -159,7 +159,7 @@ def _search_worker_count() -> int:
 BUILTIN_INDEXER_SETTINGS = {
     Indexer.JACKETT: "jackett_enabled",
     Indexer.PROWLARR: "prowlarr_enabled",
-    Indexer.BURST: "jacktookburst_enabled",
+    Indexer.RADAR: "jacktookburst_enabled",
     Indexer.JACKGRAM: "jackgram_enabled",
     Indexer.EASYNEWS: "easynews_enabled",
     Indexer.STREMIO: "stremio_enabled",
@@ -1082,7 +1082,7 @@ def _perform_search(indexer_key, dialog, *args, **kwargs):
     if not client:
         return []
 
-    if indexer_key == Indexer.BURST:
+    if indexer_key == Indexer.RADAR:
         kwargs["silent"] = True
 
     return client.search(*args, **kwargs)
@@ -1182,12 +1182,12 @@ def _submit_search_tasks(
                 year=year,
                 anime_target=anime_target,
             )
-        if _is_source_enabled(Indexer.BURST):
+        if _is_source_enabled(Indexer.RADAR):
             add_task_if_enabled(
                 executor,
                 tasks,
                 "jacktookburst_enabled",
-                Indexer.BURST,
+                Indexer.RADAR,
                 _perform_search,
                 dialog,
                 imdb_id or "",
@@ -1445,11 +1445,11 @@ def _submit_search_tasks_managed(
                 year=year,
                 anime_target=anime_target,
             )
-        if _is_source_enabled(Indexer.BURST):
+        if _is_source_enabled(Indexer.RADAR):
             add_task_if_enabled_managed(
                 manager,
                 "jacktookburst_enabled",
-                Indexer.BURST,
+                Indexer.RADAR,
                 _perform_search,
                 dialog,
                 imdb_id or "",

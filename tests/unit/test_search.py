@@ -857,7 +857,7 @@ def test_search_reconciles_new_settings_source_before_cache_and_eligibility():
         mock_cache.get.side_effect = cache_get_side_effect
         mock_cache.set.side_effect = cache_set_side_effect
         assert search_client("Movie", {}, "movies", "movie", False, 0, 0) == cached
-        assert _is_source_enabled(Indexer.BURST) is True
+        assert _is_source_enabled(Indexer.RADAR) is True
         assert _is_source_enabled(Indexer.PROWLARR) is False
 
     saved = {call.args[0]: json.loads(call.args[1]) for call in mock_cache.set.call_args_list}
@@ -972,7 +972,7 @@ def test_is_source_enabled_checks_builtin_by_indexer_name(mock_get_setting):
     with patch("lib.search.cache") as mock_cache:
         mock_cache.get.return_value = json.dumps(["Jackett", "Prowlarr"])
         assert _is_source_enabled(Indexer.JACKETT) is True
-        assert _is_source_enabled(Indexer.BURST) is False
+        assert _is_source_enabled(Indexer.RADAR) is False
         assert _is_source_enabled(Indexer.PROWLARR) is True
 
 
@@ -997,7 +997,7 @@ def test_is_source_enabled_strict_whitelist_ignores_settings(mock_get_setting):
         # Prowlarr is enabled in settings but was deselected in Manage Sources
         assert _is_source_enabled(Indexer.PROWLARR) is False
         # Burst is not enabled in settings and not selected
-        assert _is_source_enabled(Indexer.BURST) is False
+        assert _is_source_enabled(Indexer.RADAR) is False
 
 
 @patch("lib.search.get_setting")

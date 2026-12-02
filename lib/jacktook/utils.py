@@ -57,6 +57,8 @@ def bytes_to_str(b):
 
 
 JACKTOOK_RADAR_ADDON_ID = "script.jacktook.radar"
-JACKTOOK_BURST_ADOON_ID = "script.jacktook.burst"
+LEGACY_BURST_ADDON_ID = "script.jacktook.burst"
+# Former name, kept for provider add-ons that import it.
+JACKTOOK_BURST_ADOON_ID = LEGACY_BURST_ADDON_ID
 # Radar and its former Burst add-on ID must never use the RunScript protocol.
-RADAR_ADDON_IDS = (JACKTOOK_RADAR_ADDON_ID, JACKTOOK_BURST_ADOON_ID)
+RADAR_ADDON_IDS = (JACKTOOK_RADAR_ADDON_ID, LEGACY_BURST_ADDON_ID)

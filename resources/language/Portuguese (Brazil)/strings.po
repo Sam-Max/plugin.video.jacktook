@@ -233,7 +233,7 @@ msgstr "Cache limpo"
 
 msgctxt "#30249"
 msgid "Addon Jacktook Radar not found - (script.jacktook.radar)"
-msgstr "Addon Jacktook Burst not found - (script.jacktook.burst)"
+msgstr "Addon Jacktook Radar não encontrado - (script.jacktook.radar)"
 
 msgctxt "#30250"
 msgid "Addon Torrest not found - (plugin.video.torrest)"
@@ -265,7 +265,7 @@ msgstr "Deseja instalar Torrest?"
 
 msgctxt "#30257"
 msgid "Do you want to install Jacktook Radar?"
-msgstr "Deseja instalar Jacktook Burst?"
+msgstr "Deseja instalar o Jacktook Radar?"
 
 msgctxt "#30258"
 msgid "Invalid host for %s. Use http:// or https://"
@@ -709,11 +709,11 @@ msgstr "URL do Manifesto"
 
 msgctxt "#30780"
 msgid "Jacktook Radar Configuration"
-msgstr "Jacktook Burst Configuração"
+msgstr "Configuração do Jacktook Radar"
 
 msgctxt "#30781"
 msgid "Radar Configuration"
-msgstr "Burst Configuração"
+msgstr "Configuração do Radar"
 
 msgctxt "#30782"
 msgid "User"
@@ -1268,8 +1268,8 @@ msgid "Sort results by criteria (e.g., 'date', 'title', 'size')."
 msgstr "Classificar resultados por critérios (ex.: 'data', 'título', 'tamanho')."
 
 msgctxt "#30823"
-msgid "Configure Burst mode settings and providers."
-msgstr "Configurar ajustes e provedores do modo Burst."
+msgid "Configure Jacktook Radar settings and providers."
+msgstr "Configurar ajustes e provedores do Jacktook Radar."
 
 msgctxt "#30824"
 msgid "Enable Premiumize.me cloud service."
@@ -1412,8 +1412,8 @@ msgid "Your Client Key (required for metadata)"
 msgstr "Sua chave da API TMDB (necessária para metadados)."
 
 msgctxt "#30859"
-msgid "Enable Burst mode for accelerated searches."
-msgstr "Habilitar modo Burst para buscas aceleradas."
+msgid "Search torrent trackers with Jacktook Radar."
+msgstr "Pesquisar trackers de torrents com o Jacktook Radar."
 
 msgctxt "#30860"
 msgid "Others"

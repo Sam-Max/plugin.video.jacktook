@@ -12,7 +12,7 @@ import pytest
 from lib.domain.torrent import TorrentStream
 from lib.gui.base_window import BaseWindow
 from lib.jacktook import listener, provider_base, providers
-from lib.jacktook.client import Burst
+from lib.jacktook.client import Radar
 from lib.utils.debrid import debrid_utils
 from lib.utils.kodi import utils
 from lib.utils.torrent import torrserver_utils
@@ -56,7 +56,7 @@ def routing(monkeypatch):
     state.dialog = Mock(return_value=state.listener)
     state.builtin = Mock()
     state.log = Mock()
-    state.client = Burst(notification=Mock())
+    state.client = Radar(notification=Mock())
     state.api = ModuleType("jacktook_radar.api")
     for method in METHODS:
         setattr(state.api, method, Mock(return_value=[RADAR_RESULT]))
@@ -348,7 +348,7 @@ def test_valid_external_search_without_matches_reports_existing_message(
 
     assert routing.client.search("", "Title", "search", "", None, None) == []
 
-    report.assert_called_once_with("Burst error: No results found")
+    report.assert_called_once_with("Radar error: No results found")
     routing.builtin.assert_called_once()
     routing.api.search.assert_called_once_with("Title", silent=False, deadline=ANY)
 
@@ -381,7 +381,7 @@ def test_empty_or_unavailable_radar_preserves_external_results(
 
     assert [result.title for result in results] == (["External title"] if external else [])
     if radar_state == "empty" and not external:
-        report.assert_called_once_with("Burst error: No results found")
+        report.assert_called_once_with("Radar error: No results found")
     else:
         report.assert_not_called()
     if external:

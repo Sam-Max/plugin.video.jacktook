@@ -252,10 +252,19 @@ class Indexer(Enum):
     JACKGRAM = "Jackgram"
     TELEGRAM = "Telegram"
     ELHOSTED = "Elfhosted"
-    BURST = "Burst"
+    # Saved selections and cached results use the add-on's former name; see indexer_display_name().
+    RADAR = "Burst"
     ZILEAN = "Zilean"
     EASYNEWS = "Easynews"
     EXTERNAL_SCRAPER = "External Scraper"
+
+
+INDEXER_LABELS = {Indexer.RADAR: "Radar"}
+
+
+def indexer_display_name(indexer):
+    """Return the display name of a stored indexer value."""
+    return INDEXER_LABELS.get(indexer, indexer)
 
 
 class SearchVariant(Enum):
@@ -309,7 +318,7 @@ torrent_indexers = [
     Indexer.TORRENTIO,
     Indexer.PEERFLIX,
     Indexer.ELHOSTED,
-    Indexer.BURST,
+    Indexer.RADAR,
     Indexer.EXTERNAL_SCRAPER,
 ]
 
@@ -1666,7 +1675,7 @@ def is_url(url):
 
 
 def split_url_headers(url: str) -> Tuple[str, Dict[str, str]]:
-    """Split Burst-style ``url|Header=value|Header=value`` locators.
+    """Split Radar-style ``url|Header=value|Header=value`` locators.
 
     Returns the bare URL and the parsed headers. Malformed chunks are ignored.
     """

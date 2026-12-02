@@ -3,6 +3,7 @@ from time import monotonic
 from typing import Any, List, Optional, Tuple
 
 from ..domain.torrent import TorrentStream
+from ..utils.general.utils import Indexer
 from ..utils.kodi.utils import is_radar_addon_enabled, kodilog
 from .listener import ProviderListenerDialog
 from .provider_base import ProviderResult, get_providers, send_to_providers
@@ -35,7 +36,7 @@ def _search_radar(
                 TorrentStream(
                     title=row["name"],
                     type="Torrent",
-                    indexer="Burst",
+                    indexer=Indexer.RADAR,
                     guid=uri,
                     infoHash="" if has_http_uri else row.get("info_hash") or "",
                     size=row["size"],

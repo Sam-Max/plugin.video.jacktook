@@ -19,7 +19,7 @@ def test_settings_shortcut_always_opens_radar(installed, monkeypatch):
     monkeypatch.setattr(utils, "close_all_dialog", close)
     monkeypatch.setattr(utils.xbmc, "executebuiltin", builtin)
 
-    utils.burst_addon_settings()
+    utils.radar_addon_settings()
 
     close.assert_called_once_with()
     builtin.assert_called_once_with(f"Addon.OpenSettings({RADAR})")

@@ -257,7 +257,7 @@ def clear_property(prop):
     return Window(10000).clearProperty(prop)
 
 
-def burst_addon_settings():
+def radar_addon_settings():
     close_all_dialog()
     xbmc.executebuiltin(f"Addon.OpenSettings({JACKTOOK_RADAR_ADDON_ID})")
 
