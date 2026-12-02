@@ -35,7 +35,6 @@ from xbmcvfs import (
 )
 
 from lib.db.cached import cache
-from lib.jacktook.utils import JACKTOOK_BURST_ADOON_ID as JACKTOOK_BURST_ADOON_ID
 from lib.jacktook.utils import JACKTOOK_RADAR_ADDON_ID
 from lib.utils.kodi.logging import kodilog
 

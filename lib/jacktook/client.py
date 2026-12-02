@@ -1,9 +1,7 @@
 from typing import Any, Callable, List, Optional, Tuple, Union
 
 from ..clients.base import BaseClient, TorrentStream
-from ..utils.general.utils import Indexer
-from ..utils.kodi.utils import convert_size_to_bytes, get_setting
-from .provider_base import ProviderResult
+from ..utils.kodi.utils import get_setting
 from .providers import search as search_providers
 
 
@@ -39,45 +37,14 @@ class Radar(BaseClient):
                 method, args = "search_movie", (imdb_id, query)
             else:
                 method, args = "search", (query,)
-            radar_results, external_results, answered = search_providers(method, *args, silent=silent)
+            results, answered = search_providers(method, *args, silent=silent)
         except (ValueError, TypeError) as error:
             self.handle_exception(f"Radar search failed ({type(error).__name__})")
             return []
-        if answered and not radar_results and not external_results:
+        if answered and not results:
             self.handle_exception("Radar error: No results found")
-        return radar_results + self.parse_response(external_results)
+        return self.parse_response(results)
 
-    def parse_response(self, res: List[ProviderResult]) -> List[TorrentStream]:
-        results = []
-        for r in res:
-            try:
-                raw_seeders = getattr(r, "seeders", None)
-                raw_peers = getattr(r, "peers", None)
-                raw_size = getattr(r, "size", "")
-
-                seeders = int(raw_seeders) if raw_seeders is not None else 0
-                peers = int(raw_peers) if raw_peers is not None else 0
-                size = convert_size_to_bytes(str(raw_size)) if raw_size is not None else 0
-
-                results.append(
-                    TorrentStream(
-                        title=getattr(r, "title", ""),
-                        type="Torrent",
-                        indexer=Indexer.RADAR,
-                        guid=getattr(r, "guid", ""),
-                        infoHash="",
-                        size=size,
-                        seeders=seeders,
-                        peers=peers,
-                        languages=[],
-                        fullLanguages="",
-                        provider=getattr(r, "indexer", ""),
-                        publishDate="",
-                    )
-                )
-            except (ValueError, TypeError) as e:
-                self.handle_exception(
-                    f"Radar parse error for result {getattr(r, 'title', '?')}: {e}"
-                )
-                continue
-        return results
+    def parse_response(self, res: List[TorrentStream]) -> List[TorrentStream]:
+        # Radar rows are already converted when they are received (providers._search_radar).
+        return list(res)

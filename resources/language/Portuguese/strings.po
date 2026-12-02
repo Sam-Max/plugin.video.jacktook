@@ -3636,10 +3636,6 @@ msgctxt "#90659"
 msgid "Real-Debrid"
 msgstr "Real-Debrid"
 
-msgctxt "#90660"
-msgid "Getting results from providers..."
-msgstr "A obter resultados dos fornecedores..."
-
 msgctxt "#90661"
 msgid "Jacktook [COLOR FFFF6B00]%s[/COLOR]"
 msgstr "Jacktook [COLOR FFFF6B00]%s[/COLOR]"

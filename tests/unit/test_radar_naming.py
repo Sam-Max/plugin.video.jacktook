@@ -3,7 +3,6 @@
 import json
 import re
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
@@ -13,6 +12,7 @@ from lib.gui.source_select import _get_source_indexer_label
 from lib.utils.general.utils import Indexer
 
 ROOT = Path(__file__).resolve().parents[2]
+RADAR = "script.jacktook.radar"
 
 
 def test_radar_source_key_is_radar():
@@ -87,11 +87,28 @@ def test_client_messages_name_radar(monkeypatch):
     report = Mock()
     radar = client_module.Radar(notification=Mock())
     monkeypatch.setattr(radar, "handle_exception", report)
-    monkeypatch.setattr(client_module, "search_providers", lambda *a, **k: ([], [], True))
+    monkeypatch.setattr(client_module, "search_providers", lambda *a, **k: ([], True))
 
     assert radar.search("", "Title", "search", "", None, None) == []
     report.assert_called_once_with("Radar error: No results found")
 
     report.reset_mock()
-    radar.parse_response([SimpleNamespace(title="Bad", seeders="x", peers=None, size="1 GB")])
-    assert report.call_args.args[0].startswith("Radar parse error for result Bad")
+    monkeypatch.setattr(client_module, "search_providers", Mock(side_effect=TypeError))
+    assert radar.search("", "Title", "search", "", None, None) == []
+    report.assert_called_once_with("Radar search failed (TypeError)")
+
+
+@pytest.mark.parametrize("installed", [(RADAR,), ("script.jacktook.burst",), ()])
+def test_settings_shortcut_always_opens_radar(installed, monkeypatch):
+    from lib.utils.kodi import utils
+
+    conditions = {f"System.HasAddon({addon_id})" for addon_id in installed}
+    close, builtin = Mock(), Mock()
+    monkeypatch.setattr(utils.xbmc, "getCondVisibility", lambda condition: condition in conditions)
+    monkeypatch.setattr(utils, "close_all_dialog", close)
+    monkeypatch.setattr(utils.xbmc, "executebuiltin", builtin)
+
+    utils.radar_addon_settings()
+
+    close.assert_called_once_with()
+    builtin.assert_called_once_with(f"Addon.OpenSettings({RADAR})")
