@@ -4822,3 +4822,7 @@ msgstr "Pedidos aos addons"
 msgctxt "#91082"
 msgid "Maximum time to wait for each addon request. Applies to Stremio and Nuvio addons and to OpenSubStremio subtitles."
 msgstr "Tempo máximo de espera para cada pedido a um addon. Aplica-se aos addons do Stremio e do Nuvio e às legendas do OpenSubStremio."
+
+msgctxt "#91083"
+msgid "This backup was created by an unsupported Jacktook version and was not restored."
+msgstr "Esta cópia foi criada por uma versão do Jacktook não suportada e não foi restaurada."

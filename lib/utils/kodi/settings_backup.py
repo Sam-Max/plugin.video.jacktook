@@ -220,9 +220,23 @@ def build_backup_payload(strip_sensitive=False, settings_xml_path=SETTINGS_XML_P
     }
 
 
+class UnsupportedBackupVersionError(ValueError):
+    """Backup payload was written with a format version this addon cannot restore."""
+
+
+def _ensure_supported_backup_version(payload):
+    # Payloads without the field predate versioning and share the v1 format.
+    if "backup_version" not in payload:
+        return
+    version = payload["backup_version"]
+    if type(version) is not int or version != BACKUP_VERSION:
+        raise UnsupportedBackupVersionError(f"Unsupported backup version: {version!r}")
+
+
 def _ensure_backup_payload(payload):
     if not isinstance(payload, dict):
         raise ValueError("Backup payload must be an object")
+    _ensure_supported_backup_version(payload)
 
     settings_payload = payload.get("settings")
     dynamic_settings_payload = payload.get("dynamic_settings", {})
@@ -499,6 +513,8 @@ def restore_settings_backup(params=None):
             payload = _load_backup_payload_from_url(restore_target)
         apply_backup_payload(payload)
         notification(translation(90266))
+    except UnsupportedBackupVersionError:
+        notification(translation(91083))
     except ValueError:
         dialog_ok(translation(90267), translation(90270))
     except requests.RequestException:
