@@ -8,6 +8,7 @@ import traceback
 from base64 import b64decode, b64encode
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
+from typing import Any, Dict
 
 import xbmc
 import xbmcaddon
@@ -108,7 +109,7 @@ class _BaseCache:
 
 
 class RuntimeCache:
-    _store = {}
+    _store: Dict[Any, Any] = {}
 
     @classmethod
     def set(cls, key, value):
@@ -283,10 +284,13 @@ class HybridCache(_BaseCache):
         self.db.delete_like(pattern)
 
 
+_DEFAULT_CACHE_DATABASE = os.path.join(ADDON_DATA, ADDON_ID + ".cached.sqlite")
+
+
 class SQLiteCache(_BaseCache):
     def __init__(
         self,
-        database=os.path.join(ADDON_DATA, ADDON_ID + ".cached.sqlite"),
+        database=_DEFAULT_CACHE_DATABASE,
         cleanup_interval=timedelta(minutes=15),
     ):
         self._conn = sqlite3.connect(
@@ -388,7 +392,7 @@ class SQLiteCache(_BaseCache):
                     f"Failed to set cache for key '{key}': {e!s}",
                     level=xbmc.LOGERROR,
                 )
-                # fallback to raw in‑memory store
+                # fallback to raw in-memory store
                 expiry_at = expires if isinstance(expires, datetime) else utc_now() + expires
                 self._object_store[key] = (data, expiry_at)
 
@@ -429,6 +433,11 @@ class SQLiteCache(_BaseCache):
         """Remove expired rows; acquires ``self._lock``."""
         with self._lock:
             self._clean_up_locked()
+
+    def optimize(self) -> None:
+        """Optimize the SQLite cache without racing its shared connection."""
+        with self._lock:
+            self._conn.execute("PRAGMA optimize").fetchall()
 
     def _clean_up_locked(self):
         """Remove expired rows; the caller must hold ``self._lock``."""

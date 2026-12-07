@@ -1,9 +1,8 @@
 """SQLite mirror for the Nuvio profile library.
 
 ``NuvioSyncService`` writes the mirror and the offline Movies/Shows view reads
-it. The store reuses the ``base_cache`` profile database location and connect
-semantics (timeout, autocommit isolation, OFF pragmas) so it behaves like the
-other local caches.
+it. The store shares the ``base_cache`` profile database location and connection
+settings. Schema setup temporarily enables rollback journaling.
 
 The store accepts an injected connection (or a zero-argument factory) so tests
 can run against a real in-memory database even though ``tests/conftest.py``
@@ -16,7 +15,7 @@ import os
 import sqlite3
 import time
 import uuid
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Iterator, List, Optional, Set, Tuple, Union
 
 from lib.api.trakt.base_cache import database_timeout, databases_path
 from lib.db.cached import cache
@@ -36,31 +35,39 @@ CLIENT_META_TABLE = "nuvio_client_meta"
 
 ORIGIN_CLIENT_ID_KEY = "origin_client_id"
 
-_CREATE_LIBRARY_TABLE = f"""
-CREATE TABLE IF NOT EXISTS {LIBRARY_TABLE} (
-    profile_id INTEGER NOT NULL,
-    item_key TEXT NOT NULL,
-    content_type TEXT NOT NULL,
-    content_id TEXT NOT NULL,
-    tmdb_id INTEGER,
-    title TEXT,
-    poster TEXT,
-    background TEXT,
-    description TEXT,
-    release_info TEXT,
-    imdb_rating REAL,
-    genres TEXT,
-    addon_base_url TEXT,
-    added_at_ms INTEGER,
-    last_event_id INTEGER NOT NULL DEFAULT 0,
-    updated_at_ms INTEGER,
-    PRIMARY KEY (profile_id, item_key)
+# Only columns with a safe default can be added to populated legacy tables.
+_REQUIRED_LIBRARY_COLUMNS = {
+    "profile_id": "INTEGER NOT NULL",
+    "item_key": "TEXT NOT NULL",
+    "content_type": "TEXT NOT NULL",
+    "content_id": "TEXT NOT NULL",
+}
+_LIBRARY_COLUMNS_WITH_DEFAULTS = {
+    "tmdb_id": "INTEGER",
+    "title": "TEXT",
+    "poster": "TEXT",
+    "background": "TEXT",
+    "description": "TEXT",
+    "release_info": "TEXT",
+    "imdb_rating": "REAL",
+    "genres": "TEXT",
+    "addon_base_url": "TEXT",
+    "added_at_ms": "INTEGER",
+    "last_event_id": "INTEGER NOT NULL DEFAULT 0",
+    "updated_at_ms": "INTEGER",
+}
+_LIBRARY_COLUMNS = {**_REQUIRED_LIBRARY_COLUMNS, **_LIBRARY_COLUMNS_WITH_DEFAULTS}
+_LIBRARY_COLUMN_SQL = ", ".join(
+    f"{column} {definition}" for column, definition in _LIBRARY_COLUMNS.items()
 )
-"""
+_CREATE_LIBRARY_TABLE = (
+    f"CREATE TABLE IF NOT EXISTS {LIBRARY_TABLE} "
+    f"({_LIBRARY_COLUMN_SQL}, PRIMARY KEY (profile_id, item_key))"
+)
 
+_LIBRARY_INDEX = f"idx_{LIBRARY_TABLE}_profile_type"
 _CREATE_LIBRARY_INDEX = (
-    f"CREATE INDEX IF NOT EXISTS idx_{LIBRARY_TABLE}_profile_type "
-    f"ON {LIBRARY_TABLE} (profile_id, content_type)"
+    f"CREATE INDEX IF NOT EXISTS {_LIBRARY_INDEX} ON {LIBRARY_TABLE} (profile_id, content_type)"
 )
 
 _CREATE_META_TABLE = f"""
@@ -222,21 +229,61 @@ def _open_connection(timeout: Optional[float] = None) -> Any:
     return connection
 
 
+def _schema_version(connection: Any) -> int:
+    version = connection.execute("PRAGMA user_version").fetchone()[0]
+    if version not in (0, 1, SCHEMA_VERSION):
+        raise sqlite3.DatabaseError(f"Unsupported Nuvio schema version: {version}")
+    return int(version)
+
+
+def _library_columns(connection: Any) -> Set[str]:
+    return {row[1] for row in connection.execute(f"PRAGMA table_info({LIBRARY_TABLE})")}
+
+
+def _schema_is_current(connection: Any) -> bool:
+    if _schema_version(connection) != SCHEMA_VERSION:
+        return False
+    objects = connection.execute(
+        "SELECT type, name, tbl_name FROM sqlite_master WHERE name IN (?, ?, ?, ?)",
+        (LIBRARY_TABLE, META_TABLE, CLIENT_META_TABLE, _LIBRARY_INDEX),
+    )
+    expected = {
+        ("table", LIBRARY_TABLE, LIBRARY_TABLE),
+        ("table", META_TABLE, META_TABLE),
+        ("table", CLIENT_META_TABLE, CLIENT_META_TABLE),
+        ("index", _LIBRARY_INDEX, LIBRARY_TABLE),
+    }
+    actual = {tuple(row) for row in objects}
+    return actual == expected and _LIBRARY_COLUMNS.keys() <= _library_columns(connection)
+
+
 def _create_schema(connection: Any) -> None:
+    version = _schema_version(connection)
     connection.execute(_CREATE_LIBRARY_TABLE)
+    columns = _library_columns(connection)
+    if not _REQUIRED_LIBRARY_COLUMNS.keys() <= columns:
+        raise sqlite3.DatabaseError("Nuvio library is missing required columns")
+    # Earlier setup could stamp v2 without adding any columns. Repair the real
+    # table shape even when the version already claims to be current.
+    for column, definition in _LIBRARY_COLUMNS_WITH_DEFAULTS.items():
+        if column not in columns:
+            connection.execute(f"ALTER TABLE {LIBRARY_TABLE} ADD COLUMN {column} {definition}")
     connection.execute(_CREATE_LIBRARY_INDEX)
     connection.execute(_CREATE_META_TABLE)
     connection.execute(_CREATE_CLIENT_META_TABLE)
-    connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+    if version != SCHEMA_VERSION:
+        connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 
 def setup_nuvio_database(connection: Any = None) -> bool:
-    """Create the mirror schema idempotently, opening a connection if needed."""
+    """Create or forward-migrate the mirror schema without wiping existing rows."""
     owns_connection = connection is None
     if owns_connection:
         connection = _open_connection()
     try:
-        _create_schema(connection)
+        if not _schema_is_current(connection):
+            with _schema_journaling(connection):
+                _migrate_schema(connection)
         return True
     except Exception as error:
         kodilog(f"[NUVIO] mirror schema setup failed ({type(error).__name__})")
@@ -245,6 +292,45 @@ def setup_nuvio_database(connection: Any = None) -> bool:
         if owns_connection:
             with contextlib.suppress(Exception):
                 connection.close()
+
+
+@contextlib.contextmanager
+def _schema_journaling(connection: Any) -> Iterator[None]:
+    if connection.execute("PRAGMA journal_mode").fetchone()[0] != "off":
+        yield
+        return
+    if connection.in_transaction:
+        raise sqlite3.DatabaseError("Cannot enable rollback journaling in an active transaction")
+
+    synchronous = connection.execute("PRAGMA synchronous").fetchone()[0]
+    if connection.execute("PRAGMA journal_mode = DELETE").fetchone()[0] != "delete":
+        raise sqlite3.DatabaseError("Could not enable rollback journaling for Nuvio schema")
+    try:
+        connection.execute("PRAGMA synchronous = FULL")
+        yield
+    finally:
+        connection.execute("PRAGMA journal_mode = OFF")
+        connection.execute(f"PRAGMA synchronous = {synchronous}")
+
+
+def _migrate_schema(connection: Any) -> None:
+    nested = connection.in_transaction
+    connection.execute("SAVEPOINT nuvio_schema" if nested else "BEGIN IMMEDIATE")
+    committed = False
+    try:
+        _create_schema(connection)
+        connection.execute("RELEASE nuvio_schema" if nested else "COMMIT")
+        committed = True
+    finally:
+        if not committed:
+            with contextlib.suppress(sqlite3.Error):
+                if nested:
+                    connection.execute("ROLLBACK TO nuvio_schema")
+                    connection.execute("RELEASE nuvio_schema")
+                else:
+                    # Releasing an outermost savepoint after ROLLBACK TO still
+                    # commits the transaction and can change the file header.
+                    connection.execute("ROLLBACK")
 
 
 class NuvioStore:

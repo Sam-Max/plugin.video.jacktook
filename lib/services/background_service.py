@@ -8,6 +8,7 @@ import xbmcvfs
 
 from lib.api.nuvio_store import setup_nuvio_database
 from lib.api.trakt.base_cache import setup_databases
+from lib.services.maintenance import PAUSE_SERVICES_PROP, MaintenanceService
 from lib.services.nuvio_sync import NuvioSyncService
 from lib.services.preloader import StartupPreloader
 from lib.services.simkl_sync import SimklSyncService
@@ -30,7 +31,7 @@ from lib.utils.kodi.utils import (
 )
 
 first_run_update_prop = "jacktook.first_run_update"
-pause_services_prop = "jacktook.pause_services"
+pause_services_prop = PAUSE_SERVICES_PROP
 
 
 class CheckKodiVersion:
@@ -226,6 +227,7 @@ class JacktookMOnitor(xbmc.Monitor):
         set_setting("addon_version", ADDON_VERSION)
         CheckKodiVersion().run()
         DatabaseSetup().run()
+        Thread(target=MaintenanceService().run, daemon=True).start()
         Thread(target=UpdateCheck().run).start()
         Thread(target=TraktSyncService().run).start()
         Thread(target=SimklSyncService().run).start()

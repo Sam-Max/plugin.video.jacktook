@@ -5,10 +5,10 @@ import os
 import re
 import sqlite3
 import time
+from typing import Callable
 from urllib.parse import urlsplit
 
 from xbmcvfs import translatePath
-
 
 DATABASE_URI = "special://profile/addon_data/jacktorr.shared/torrent-display-v1.sqlite"
 SCHEMA_VERSION = 1
@@ -22,6 +22,10 @@ def _database_path(database_path=None):
     return database_path or translatePath(DATABASE_URI)
 
 
+def display_metadata_database_path() -> str:
+    return str(_database_path())
+
+
 def _namespace(base_url):
     try:
         parsed = urlsplit(str(base_url or "").strip())
@@ -30,7 +34,7 @@ def _namespace(base_url):
         port = parsed.port
         if not scheme or not host or port is None:
             return ""
-        return hashlib.sha256("{}://{}:{}".format(scheme, host, port).encode("utf-8")).hexdigest()[:16]
+        return hashlib.sha256(f"{scheme}://{host}:{port}".encode()).hexdigest()[:16]
     except (TypeError, ValueError):
         return ""
 
@@ -85,9 +89,10 @@ def _initialize(connection):
         """
     )
     connection.execute(
-        "CREATE INDEX IF NOT EXISTS torrent_display_expiry ON torrent_display (namespace, expires_at)"
+        "CREATE INDEX IF NOT EXISTS torrent_display_expiry "
+        "ON torrent_display (namespace, expires_at)"
     )
-    connection.execute("PRAGMA user_version = {}".format(SCHEMA_VERSION))
+    connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     return True
 
 
@@ -165,26 +170,60 @@ def delete_display_metadata(base_url, info_hash, database_path=None):
         connection.close()
 
 
+def _prune_expired(connection: sqlite3.Connection, namespace: str, now: int, limit: int) -> int:
+    return connection.execute(
+        """
+        DELETE FROM torrent_display WHERE rowid IN (
+            SELECT rowid FROM torrent_display
+            WHERE namespace = ? AND expires_at <= ?
+            ORDER BY expires_at LIMIT ?
+        )
+        """,
+        (namespace, now, limit),
+    ).rowcount
+
+
+def _prune_to_cap(
+    connection: sqlite3.Connection, namespace: str, now: int, should_stop: Callable[[], bool]
+) -> None:
+    while True:
+        if should_stop():
+            return
+        with connection:
+            removed = _prune_expired(connection, namespace, now, MAX_CLEANUP_ROWS)
+        if removed < MAX_CLEANUP_ROWS:
+            break
+
+    while not should_stop():
+        with connection:
+            removed = connection.execute(
+                """
+                DELETE FROM torrent_display WHERE rowid IN (
+                    SELECT rowid FROM torrent_display WHERE namespace = ?
+                    ORDER BY expires_at > ?, updated_at, info_hash
+                    LIMIT (
+                        SELECT MIN(?, MAX(COUNT(*) - ?, 0))
+                        FROM torrent_display WHERE namespace = ?
+                    )
+                )
+                """,
+                (namespace, now, MAX_CLEANUP_ROWS, MAX_ROWS_PER_NAMESPACE, namespace),
+            ).rowcount
+        if removed < MAX_CLEANUP_ROWS:
+            return
+
+
 def prune_display_metadata(base_url, database_path=None):
     namespace = _namespace(base_url)
     if not namespace:
         return False
-
     connection = _connect(database_path)
     if connection is None:
         return False
     try:
         with connection:
-            connection.execute(
-                """
-                DELETE FROM torrent_display WHERE rowid IN (
-                    SELECT rowid FROM torrent_display
-                    WHERE namespace = ? AND expires_at <= ?
-                    ORDER BY expires_at LIMIT ?
-                )
-                """,
-                (namespace, int(time.time()), MAX_CLEANUP_ROWS),
-            )
+            _prune_expired(connection, namespace, int(time.time()), MAX_CLEANUP_ROWS)
+            # Navigation has always removed a full batch on overflow.
             connection.execute(
                 """
                 DELETE FROM torrent_display WHERE rowid IN (
@@ -194,6 +233,33 @@ def prune_display_metadata(base_url, database_path=None):
                 """,
                 (namespace, MAX_CLEANUP_ROWS, namespace, MAX_ROWS_PER_NAMESPACE),
             )
+        return True
+    except sqlite3.Error:
+        return False
+    finally:
+        connection.close()
+
+
+def _never_stop() -> bool:
+    return False
+
+
+def prune_all_display_metadata(
+    database_path: str, should_stop: Callable[[], bool] = _never_stop
+) -> bool:
+    """Apply expiry and caps, stopping between batches if requested."""
+    if should_stop() or not os.path.isfile(database_path):
+        return True
+    connection = _connect(database_path)
+    if connection is None:
+        return False
+    try:
+        now = int(time.time())
+        namespaces = connection.execute("SELECT DISTINCT namespace FROM torrent_display")
+        for (namespace,) in namespaces.fetchall():
+            if should_stop():
+                break
+            _prune_to_cap(connection, namespace, now, should_stop)
         return True
     except sqlite3.Error:
         return False
