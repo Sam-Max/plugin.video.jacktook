@@ -51,6 +51,7 @@
 - **Simkl**: PIN authorization, playback scrobbling, remote Continue Watching, and TV/movie library integration with watched-status controls and incremental activity sync.
 - **Nuvio**: Full account integration with QR/device login, per-profile library sync, My Movies / My Shows, paginated watch history, Continue Watching, a read-only collections browser, and Nuvio addon management.
 - **Trakt**: Device authorization, library synchronization, list management, scrobbling, and Continue Watching.
+- **Floppy**: Optional self-hosted tracker integration with direct playback scrobbling, Continue Watching, Watchlist, movie/TV library views, user lists and a connection test.
 
 ### 🎥 Playback & Engines
 - **Torrent Engines**: Jacktook plays torrents through **TorrServer** (built-in or external), **Torrest**, or **Elementum**. The Torrents menu includes a library, search history, and server settings.
@@ -94,6 +95,13 @@ Jacktook can import configurations and Debrid services directly from your Stremi
 - Enable Stremio in settings.
 - Login to your Stremio account to sync your installed addons and Debrid tokens.
 - Or manually add addons via URL or search for community addons.
+
+### Floppy Integration
+Jacktook can scrobble playback directly to a self-hosted Floppy server and browse its data without routing through TMDB Helper.
+1. Create an integration token in Floppy: **Settings → Access & Tokens**.
+2. In Jacktook: **Settings → Metadata → Floppy**, enable it, set the server URL (for example `http://192.168.1.10:8010`) and the API token.
+3. Use **Test Floppy connection** to validate the URL and token.
+4. A **Floppy** entry appears in the root menu with **Continue Watching**, **Watchlist**, **Movies**, **TV Shows** and **My Lists**.
 
 ### 🔍 Jackett & Prowlarr
 To optimize search performance:

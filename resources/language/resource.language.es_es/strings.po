@@ -4831,6 +4831,66 @@ msgctxt "#91083"
 msgid "This backup was created by an unsupported Jacktook version and was not restored."
 msgstr "Esta copia fue creada por una versión de Jacktook no compatible y no se restauró."
 
+msgctxt "#91084"
+msgid "Floppy Configuration"
+msgstr "Configuración de Floppy"
+
+msgctxt "#91085"
+msgid "Enable Floppy"
+msgstr "Activar Floppy"
+
+msgctxt "#91086"
+msgid "Enable Floppy integration."
+msgstr "Activa la integración con Floppy."
+
+msgctxt "#91087"
+msgid "Floppy Server URL"
+msgstr "URL del servidor Floppy"
+
+msgctxt "#91088"
+msgid "Base URL of your Floppy server, for example http://192.168.1.10:8010"
+msgstr "URL base de tu servidor Floppy, por ejemplo http://192.168.1.10:8010"
+
+msgctxt "#91089"
+msgid "Floppy API Token"
+msgstr "Token de API de Floppy"
+
+msgctxt "#91090"
+msgid "Create an integration token in Floppy under Settings > Access & Tokens."
+msgstr "Crea un token de integración en Floppy, en Ajustes > Acceso y tokens."
+
+msgctxt "#91091"
+msgid "Enable Floppy Scrobbling"
+msgstr "Activar scrobbling en Floppy"
+
+msgctxt "#91092"
+msgid "Send movie and TV episode playback start, pause, resume, and stop events to Floppy."
+msgstr "Envía a Floppy los eventos de inicio, pausa, reanudación y parada de películas y episodios."
+
+msgctxt "#91093"
+msgid "Test Floppy connection"
+msgstr "Probar conexión con Floppy"
+
+msgctxt "#91094"
+msgid "Check the configured Floppy URL and token against the server."
+msgstr "Comprueba la URL y el token de Floppy contra el servidor."
+
+msgctxt "#91095"
+msgid "Floppy connection successful."
+msgstr "Conexión con Floppy correcta."
+
+msgctxt "#91096"
+msgid "Floppy connection failed"
+msgstr "Error de conexión con Floppy"
+
+msgctxt "#91097"
+msgid "Floppy"
+msgstr "Floppy"
+
+msgctxt "#91098"
+msgid "No Floppy items found."
+msgstr "No se encontraron elementos en Floppy."
+
 msgctxt "#91100"
 msgid "TorrServer"
 msgstr "TorrServer"

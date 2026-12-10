@@ -38,6 +38,7 @@ from lib.updater import updates_check_addon
 from lib.utils.general.items_menus import (
     animation_items,
     anime_items,
+    floppy_menu_items,
     movie_items,
     nuvio_menu_items,
     root_menu_items,
@@ -1740,6 +1741,64 @@ def nuvio_collection_source_unavailable(params):
         notification(translation(91055), time=3000)
         return
     notification(translation(91053), time=3000)
+
+
+def floppy_menu(params):
+    set_pluging_category(translation(91097))
+    render_menu(floppy_menu_items, cache=False)
+    apply_section_view("view.main")
+
+
+def floppy_continue_watching(params):
+    from lib.utils.views.floppy_continue_watching import show_floppy_continue_watching
+
+    show_floppy_continue_watching()
+
+
+def floppy_library(params):
+    from lib.utils.views.floppy_library import show_floppy_library
+
+    show_floppy_library(params)
+
+
+def floppy_watchlist(params):
+    from lib.utils.views.floppy_watchlist import show_floppy_watchlist
+
+    show_floppy_watchlist(params)
+
+
+def floppy_lists(params):
+    from lib.utils.views.floppy_lists import show_floppy_lists
+
+    show_floppy_lists(params)
+
+
+def floppy_list_items(params):
+    from lib.utils.views.floppy_lists import show_floppy_list_items
+
+    show_floppy_list_items(params)
+
+
+def floppy_resume(params):
+    from lib.search import run_search_entry
+
+    search_params = _prepare_resume_search_params(params)
+    percent = search_params.pop("resume_percent", "")
+    if percent not in ("", None):
+        search_params["resume_percent"] = percent
+    run_search_entry(search_params)
+
+
+def floppy_test(params):
+    from xbmcgui import Dialog
+
+    from lib.clients.floppy import FloppyClient
+
+    ok, detail = FloppyClient().test_connection()
+    if ok:
+        Dialog().ok(translation(91093), translation(91095))
+        return
+    Dialog().ok(translation(91093), f"{translation(91096)}: {detail}")
 
 
 _NUVIO_LIBRARY_POSTER_SIZE = "w500"

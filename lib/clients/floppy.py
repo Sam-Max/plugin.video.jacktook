@@ -1,0 +1,480 @@
+"""Floppy client.
+
+Floppy is a self-hosted media tracker. Its generic scrobble contract lives at
+``POST /api/v1/scrobble/`` and accepts start/pause/stop events from playback
+clients that are not Plex, Jellyfin or Emby. This module lets Jacktook report
+streaming playback to Floppy without routing anything through TMDbHelper, so
+local Kodi library playback is never scrobbled.
+
+The same client reads the endpoints used by the Floppy views: playback
+progress, tracked movies and TV shows, and user lists.
+
+The payload follows the fields used by Floppy's own TMDbHelper provider:
+``action``, ``media_type``, ``ids.tmdb``, ``position_seconds``,
+``duration_seconds``, ``progress_percent``, ``completed`` and
+``client_event_id``. Episode events also carry season/episode numbers and the
+series title.
+"""
+
+from urllib.parse import urlsplit, urlunsplit
+from uuid import uuid4
+
+import requests
+
+from lib.utils.kodi.utils import get_setting, kodilog
+
+WATCHED_THRESHOLD = 80.0
+REQUEST_TIMEOUT = 10
+PAGE_SIZE = 50
+MAX_PAGES = 20
+READ_CHECKS = (
+    ("watchlist:read", "media/movie", {"limit": 1}),
+    ("progress:read", "playback/progress", {"limit": 1}),
+    ("lists:read", "lists", {"limit": 1}),
+    ("sync:read", "sync/connections", None),
+)
+
+
+def _clean_id(value):
+    if value is None or isinstance(value, bool):
+        return None
+    value = str(value).strip()
+    return value or None
+
+
+def _positive_integer(value):
+    if isinstance(value, bool):
+        return None
+    try:
+        number = int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0 else None
+
+
+def _non_negative_integer(value):
+    if isinstance(value, bool):
+        return None
+    try:
+        number = int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return number if number >= 0 else None
+
+
+def normalize_base_url(base_url):
+    """Return a safe ``scheme://host[:port][/path]`` Floppy base URL."""
+    base_url = str(base_url or "").strip()
+    if not base_url:
+        raise ValueError("Floppy base URL is required")
+
+    parsed = urlsplit(base_url)
+    try:
+        port = parsed.port
+    except ValueError as error:
+        raise ValueError("Invalid Floppy base URL") from error
+
+    if (
+        parsed.scheme.lower() not in ("http", "https")
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError("Invalid Floppy base URL")
+
+    netloc = parsed.hostname
+    if ":" in netloc and not netloc.startswith("["):
+        netloc = f"[{netloc}]"
+    if port is not None:
+        netloc = f"{netloc}:{port}"
+
+    path = parsed.path.rstrip("/")
+    if path.endswith("/api/v1"):
+        path = path[: -len("/api/v1")]
+
+    return urlunsplit((parsed.scheme.lower(), netloc, path, "", ""))
+
+
+def build_scrobble_payload(action, data):
+    """Build a Floppy scrobble payload from Jacktook playback data."""
+    if action not in ("start", "pause", "stop") or not isinstance(data, dict):
+        return None
+
+    ids = data.get("ids")
+    tmdb_id = _clean_id(ids.get("tmdb_id")) if isinstance(ids, dict) else None
+    if not tmdb_id:
+        return None
+
+    mode = data.get("mode")
+    if mode == "movies":
+        media_type = "movie"
+        season = None
+        episode = None
+    elif mode == "tv":
+        tv_data = data.get("tv_data")
+        if not isinstance(tv_data, dict):
+            return None
+        season = _non_negative_integer(tv_data.get("season"))
+        episode = _positive_integer(tv_data.get("episode"))
+        if season is None or episode is None:
+            return None
+        media_type = "episode"
+    else:
+        return None
+
+    try:
+        progress = round(min(max(float(data.get("progress") or 0), 0), 100), 2)
+    except (TypeError, ValueError):
+        progress = 0.0
+
+    try:
+        position = max(float(data.get("current_time") or 0), 0)
+    except (TypeError, ValueError):
+        position = 0.0
+    try:
+        duration = max(float(data.get("total_time") or 0), 0)
+    except (TypeError, ValueError):
+        duration = 0.0
+
+    if position <= 0 and duration > 0 and progress > 0:
+        position = duration * progress / 100
+
+    payload = {
+        "action": action,
+        "media_type": media_type,
+        "ids": {"tmdb": tmdb_id},
+        "position_seconds": int(position),
+        "duration_seconds": int(duration),
+        "progress_percent": progress,
+        "client_event_id": f"jacktook:{uuid4()}",
+    }
+
+    if action == "stop":
+        payload["completed"] = progress >= WATCHED_THRESHOLD
+
+    if media_type == "episode":
+        payload["season_number"] = season
+        payload["episode_number"] = episode
+        series_title = _clean_id(data.get("query")) or _clean_id(data.get("title"))
+        if series_title:
+            payload["series_title"] = series_title
+    else:
+        title = _clean_id(data.get("title"))
+        if title:
+            payload["title"] = title
+
+    return payload
+
+
+def _clean_text(value):
+    if value is None or isinstance(value, bool):
+        return ""
+    return str(value).strip()
+
+
+def _non_negative_number(value):
+    if isinstance(value, bool):
+        return 0.0
+    try:
+        number = float(str(value).strip())
+    except (TypeError, ValueError):
+        return 0.0
+    return number if number > 0 else 0.0
+
+
+def _media_tmdb_id(entry):
+    ids = entry.get("ids")
+    if isinstance(ids, dict):
+        tmdb_id = _clean_id(ids.get("tmdb"))
+        if tmdb_id:
+            return tmdb_id
+    return _clean_id(entry.get("media_id"))
+
+
+def normalize_progress_entry(entry):
+    """Normalize one ``/playback/progress`` row for the Continue Watching view."""
+    if not isinstance(entry, dict):
+        return None
+
+    media_type = entry.get("media_type")
+    if media_type not in ("movie", "episode"):
+        return None
+
+    tmdb_id = _media_tmdb_id(entry)
+    if not tmdb_id:
+        return None
+
+    season = episode = None
+    if media_type == "episode":
+        season = _non_negative_integer(entry.get("season_number"))
+        episode = _positive_integer(entry.get("episode_number"))
+        if season is None or episode is None:
+            return None
+
+    position = _non_negative_number(entry.get("position_seconds"))
+    duration = _non_negative_number(entry.get("duration_seconds"))
+    percent = 0.0
+    if duration > 0:
+        percent = min(max(position / duration * 100, 0.0), 100.0)
+
+    series_title = _clean_text(entry.get("series_title"))
+    episode_title = _clean_text(entry.get("title"))
+    title = series_title or episode_title or f"TMDB {tmdb_id}"
+
+    return {
+        "mode": "movies" if media_type == "movie" else "tv",
+        "media_type": media_type,
+        "tmdb_id": tmdb_id,
+        "title": title,
+        "series_title": series_title,
+        "episode_title": episode_title,
+        "season": season,
+        "episode": episode,
+        "image": _clean_text(entry.get("image")),
+        "position_seconds": int(position),
+        "duration_seconds": int(duration),
+        "percent": round(percent, 1),
+        "completed": bool(entry.get("completed")),
+    }
+
+
+def normalize_media_entry(entry, media_type):
+    """Normalize one ``/media/{movie|tv}`` row for the library views."""
+    if not isinstance(entry, dict):
+        return None
+
+    item = entry.get("item")
+    if not isinstance(item, dict):
+        item = entry
+
+    item_media_type = item.get("media_type")
+    if item_media_type not in ("movie", "tv") or item_media_type != media_type:
+        return None
+
+    tmdb_id = _clean_id(item.get("media_id")) or _media_tmdb_id(item)
+    if not tmdb_id:
+        return None
+
+    release = _clean_text(item.get("release_datetime"))
+    genres = item.get("genres")
+    if not isinstance(genres, list):
+        genres = []
+
+    ids = item.get("ids")
+    if not isinstance(ids, dict):
+        ids = {}
+    ids = {key: str(value) for key, value in ids.items() if value}
+
+    return {
+        "mode": "movies" if media_type == "movie" else "tv",
+        "media_type": media_type,
+        "tmdb_id": tmdb_id,
+        "ids": ids,
+        "title": _clean_text(item.get("title")) or f"TMDB {tmdb_id}",
+        "original_title": _clean_text(item.get("original_title")),
+        "overview": _clean_text(item.get("synopsis")),
+        "image": _clean_text(item.get("card_image") or item.get("image")),
+        "release_date": release[:10] if release else "",
+        "year": release[:4] if release else "",
+        "runtime": _positive_integer(item.get("runtime_minutes")),
+        "genres": [str(genre) for genre in genres if genre],
+        "status": entry.get("status") if isinstance(entry.get("status"), int) else None,
+    }
+
+
+def media_details(item):
+    """Build the TMDB-shaped details dict consumed by ``set_media_infoTag``."""
+    details = {
+        "id": item["tmdb_id"],
+        "title": item["title"],
+        "name": item["title"],
+        "original_title": item.get("original_title") or item["title"],
+        "original_name": item.get("original_title") or item["title"],
+        "overview": item.get("overview") or "",
+        "genres": item.get("genres") or [],
+        "poster": item.get("image") or "",
+        "fanart": item.get("image") or "",
+        "imdb_id": item.get("ids", {}).get("imdb", ""),
+        "tvdb_id": item.get("ids", {}).get("tvdb", ""),
+    }
+    if item.get("runtime"):
+        details["runtime"] = item["runtime"]
+    if item["mode"] == "tv":
+        if item.get("release_date"):
+            details["first_air_date"] = item["release_date"]
+    elif item.get("release_date"):
+        details["release_date"] = item["release_date"]
+    return details
+
+
+def is_floppy_enabled():
+    """Return True when Floppy is enabled with a server URL and token."""
+    return bool(
+        get_setting("floppy_enabled", False)
+        and get_setting("floppy_base_url", "")
+        and get_setting("floppy_token", "")
+    )
+
+
+def is_floppy_scrobbling_enabled():
+    """Return True when Floppy is configured and scrobbling is enabled."""
+    return bool(
+        get_setting("floppy_enabled", False)
+        and get_setting("floppy_scrobbling_enabled", True)
+        and get_setting("floppy_base_url", "")
+        and get_setting("floppy_token", "")
+    )
+
+
+class FloppyClient:
+    def __init__(self):
+        self.base_url = get_setting("floppy_base_url", "")
+        self.token = get_setting("floppy_token", "")
+
+    @property
+    def headers(self):
+        return {
+            "Authorization": f"Bearer {self.token}",
+            "Accept": "application/json",
+        }
+
+    def api_url(self, path):
+        base_url = normalize_base_url(self.base_url)
+        return f"{base_url}/api/v1/{path.strip('/')}/"
+
+    def get(self, path, params=None):
+        """Read one JSON object from Floppy; return None on any failure."""
+        if not self.base_url or not self.token:
+            return None
+        try:
+            url = self.api_url(path)
+        except ValueError as error:
+            kodilog(f"[FLOPPY] invalid configuration: {error}")
+            return None
+        try:
+            response = requests.get(
+                url,
+                headers=self.headers,
+                params=params,
+                timeout=REQUEST_TIMEOUT,
+            )
+        except requests.RequestException as error:
+            kodilog(f"[FLOPPY] GET {path} transport failure ({type(error).__name__})")
+            return None
+        if response.status_code >= 400:
+            kodilog(f"[FLOPPY] GET {path} rejected (HTTP {response.status_code})")
+            return None
+        try:
+            return response.json()
+        except ValueError:
+            kodilog(f"[FLOPPY] GET {path} returned invalid JSON")
+            return None
+
+    def get_pages(self, path, params=None):
+        """Collect ``results`` across pages, following the reported paging."""
+        collected = []
+        offset = 0
+        for _ in range(MAX_PAGES):
+            page_params = dict(params or {})
+            page_params.update({"limit": PAGE_SIZE, "offset": offset})
+            data = self.get(path, page_params)
+            if not isinstance(data, dict):
+                break
+            results = data.get("results")
+            if not isinstance(results, list):
+                break
+            collected.extend(results)
+            pagination = data.get("pagination")
+            if not isinstance(pagination, dict) or not pagination.get("next"):
+                break
+            if not results:
+                break
+            offset += len(results)
+        return collected
+
+    def test_connection(self):
+        """Check the configured URL/token against Floppy's read endpoints."""
+        if not self.base_url or not self.token:
+            return False, "missing configuration"
+        try:
+            normalize_base_url(self.base_url)
+        except ValueError:
+            return False, "invalid base URL"
+        for label, path, params in READ_CHECKS:
+            if self.get(path, params) is None:
+                return False, label
+        return True, ""
+
+    def get_progress(self):
+        """Return normalized in-progress movies and episodes."""
+        entries = self.get_pages("playback/progress")
+        items = (normalize_progress_entry(entry) for entry in entries)
+        return [item for item in items if item and not item["completed"]]
+
+    def get_media(self, media_type, status=None):
+        """Return normalized tracked movies or TV shows."""
+        params = {"status": status} if status is not None else None
+        entries = self.get_pages(f"media/{media_type}", params)
+        items = (normalize_media_entry(entry, media_type) for entry in entries)
+        return [item for item in items if item]
+
+    def get_lists(self):
+        """Return the server's user lists."""
+        return [
+            entry for entry in self.get_pages("lists")
+            if isinstance(entry, dict) and entry.get("id") is not None
+        ]
+
+    def get_list_items(self, list_id):
+        """Return normalized movies, shows and episodes in one list."""
+        entries = self.get_pages(f"lists/{int(list_id)}/items")
+        items = []
+        for entry in entries:
+            item = entry.get("item") if isinstance(entry.get("item"), dict) else entry
+            media_type = item.get("media_type")
+            if media_type in ("movie", "tv"):
+                normalized = normalize_media_entry(entry, media_type)
+            elif media_type == "episode":
+                normalized = normalize_progress_entry(entry)
+            else:
+                normalized = None
+            if normalized:
+                items.append(normalized)
+        return items
+
+    def scrobble(self, action, data):
+        if not self.base_url or not self.token:
+            return False
+
+        payload = build_scrobble_payload(action, data)
+        if payload is None:
+            return False
+
+        try:
+            base_url = normalize_base_url(self.base_url)
+        except ValueError as error:
+            kodilog(f"[FLOPPY] invalid configuration: {error}")
+            return False
+
+        url = f"{base_url}/api/v1/scrobble/"
+        headers = {
+            "Authorization": f"Bearer {self.token}",
+            "Accept": "application/json",
+        }
+        try:
+            response = requests.post(
+                url,
+                headers=headers,
+                json=payload,
+                timeout=REQUEST_TIMEOUT,
+            )
+        except requests.RequestException as error:
+            kodilog(f"[FLOPPY] {action} transport failure ({type(error).__name__})")
+            return False
+
+        if response.status_code >= 400:
+            kodilog(f"[FLOPPY] {action} rejected (HTTP {response.status_code})")
+            return False
+        return True

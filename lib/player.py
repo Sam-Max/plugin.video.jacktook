@@ -15,6 +15,7 @@ from lib.api.nuvio import NuvioClient, is_nuvio_progress_sync_enabled
 from lib.api.simkl import SimklClient, is_simkl_scrobbling_enabled
 from lib.api.trakt.trakt import TraktAPI, TraktLists, TraktScrobble
 from lib.api.trakt.trakt_utils import is_trakt_auth
+from lib.clients.floppy import FloppyClient, is_floppy_scrobbling_enabled
 from lib.clients.subtitle.utils import get_language_code
 from lib.clients.tmdb.utils.utils import get_movie_keywords, tmdb_get
 from lib.db.cached import cache
@@ -116,6 +117,7 @@ class JacktookPLayer(xbmc.Player):
         self.on_error = on_error
         self._is_trakt_scrobble_active = False
         self._is_simkl_scrobble_active = False
+        self._is_floppy_scrobble_active = False
         self._playback_was_paused = False
         self._yamtrack_stop_attempted = False
         self._simkl_resume_applied = False
@@ -324,6 +326,8 @@ class JacktookPLayer(xbmc.Player):
                 self._handle_trakt_scrobble(list_item)
             with timing.stage("simkl_queue"):
                 self._handle_simkl_scrobble()
+            with timing.stage("floppy_queue"):
+                self._handle_floppy_scrobble()
             with timing.stage("subtitles"):
                 self.handle_subtitles(list_item)
             if self.url.startswith(("http://", "https://", "file://")):
@@ -447,6 +451,55 @@ class JacktookPLayer(xbmc.Player):
         except Exception as error:
             kodilog(f"[SIMKL] {action} failed; continuing playback ({type(error).__name__})")
 
+    def _handle_floppy_scrobble(self):
+        try:
+            if self._is_floppy_tracking_excluded() or not is_floppy_scrobbling_enabled():
+                return
+            self._is_floppy_scrobble_active = self._queue_floppy_scrobble("start")
+        except Exception as error:
+            self._is_floppy_scrobble_active = False
+            kodilog(f"[FLOPPY] start setup failed; continuing playback ({type(error).__name__})")
+
+    def _is_floppy_scrobble_enabled(self):
+        try:
+            return (
+                getattr(self, "_is_floppy_scrobble_active", False)
+                and not self._is_floppy_tracking_excluded()
+                and is_floppy_scrobbling_enabled()
+            )
+        except Exception as error:
+            kodilog(f"[FLOPPY] state check failed; continuing playback ({type(error).__name__})")
+            return False
+
+    def _queue_floppy_scrobble(self, action):
+        try:
+            data = {
+                "mode": self.data.get("mode"),
+                "ids": dict(self.data.get("ids") or {}),
+                "tv_data": dict(self.data.get("tv_data") or {}),
+                "query": self.data.get("query"),
+                "title": self.data.get("title"),
+                "progress": self.data.get("progress", 0),
+                "current_time": self.data.get("current_time", 0)
+                or getattr(self, "current_time", 0),
+                "total_time": self.data.get("total_time", 0)
+                or getattr(self, "total_time", 0),
+            }
+            thread = Thread(target=self._send_floppy_scrobble, args=(action, data))
+            thread.daemon = True
+            thread.start()
+            return True
+        except Exception as error:
+            kodilog(f"[FLOPPY] {action} queue failed; continuing playback ({type(error).__name__})")
+            return False
+
+    @staticmethod
+    def _send_floppy_scrobble(action, data):
+        try:
+            FloppyClient().scrobble(action, data)
+        except Exception as error:
+            kodilog(f"[FLOPPY] {action} failed; continuing playback ({type(error).__name__})")
+
     def handle_trakt_pause_resume(self):
         is_paused = bool(get_visibility("Player.Paused"))
         if is_paused and not self._playback_was_paused:
@@ -457,6 +510,8 @@ class JacktookPLayer(xbmc.Player):
                     self._log_trakt_playback_failure("pause scrobble", e)
             if self._is_simkl_scrobble_enabled():
                 self._queue_simkl_scrobble("pause")
+            if self._is_floppy_scrobble_enabled():
+                self._queue_floppy_scrobble("pause")
         elif self._playback_was_paused and not is_paused:
             if self._is_trakt_scrobble_enabled():
                 try:
@@ -465,6 +520,8 @@ class JacktookPLayer(xbmc.Player):
                     self._log_trakt_playback_failure("resume scrobble", e)
             if self._is_simkl_scrobble_enabled():
                 self._queue_simkl_scrobble("start")
+            if self._is_floppy_scrobble_enabled():
+                self._queue_floppy_scrobble("start")
 
         self._playback_was_paused = is_paused
 
@@ -727,6 +784,7 @@ class JacktookPLayer(xbmc.Player):
                 self._apply_simkl_resume()
                 self._apply_trakt_resume()
                 self._apply_nuvio_resume()
+                self._apply_resume_percent()
                 if self.on_started:
                     self.on_started()
         except Exception as e:
@@ -1259,6 +1317,10 @@ class JacktookPLayer(xbmc.Player):
             if self._is_simkl_scrobble_enabled():
                 self._queue_simkl_scrobble("stop")
             self._is_simkl_scrobble_active = False
+        if getattr(self, "_is_floppy_scrobble_active", False):
+            if self._is_floppy_scrobble_enabled():
+                self._queue_floppy_scrobble("stop")
+            self._is_floppy_scrobble_active = False
         self._delete_completed_simkl_playback()
         self._delete_completed_trakt_playback()
 
@@ -1307,6 +1369,23 @@ class JacktookPLayer(xbmc.Player):
             self._nuvio_resume_applied = True
         except Exception as error:
             kodilog(f"[NUVIO] resume seek failed; continuing playback ({type(error).__name__})")
+
+    def _apply_resume_percent(self):
+        if getattr(self, "_resume_percent_applied", False):
+            return
+        try:
+            progress = float(self.data.get("resume_percent"))
+            total_time = float(self.getTotalTime())
+        except (TypeError, ValueError):
+            return
+        if progress <= 0 or progress >= 95 or total_time <= 0:
+            return
+        try:
+            self.seekTime(total_time * progress / 100)
+            self.playback_started_properly = True
+            self._resume_percent_applied = True
+        except Exception as error:
+            kodilog(f"[FLOPPY] resume seek failed; continuing playback ({type(error).__name__})")
 
     def _apply_simkl_resume(self):
         if getattr(self, "_simkl_resume_applied", False):
@@ -1478,6 +1557,7 @@ class JacktookPLayer(xbmc.Player):
         self.next_dialog = get_setting("playnext_dialog_enabled")
         self._is_trakt_scrobble_active = False
         self._is_simkl_scrobble_active = False
+        self._is_floppy_scrobble_active = False
         self._playback_was_paused = False
         self._yamtrack_stop_attempted = False
         self._simkl_resume_applied = False
@@ -1807,6 +1887,29 @@ class JacktookPLayer(xbmc.Player):
         )
 
     def _has_simkl_tracking_identity(self):
+        ids = self.data.get("ids")
+        if not isinstance(ids, dict) or not self._is_positive_integer(ids.get("tmdb_id")):
+            return False
+        mode = self.data.get("mode")
+        if mode == "movies":
+            return True
+        if mode != "tv":
+            return False
+        tv_data = self.data.get("tv_data")
+        return (
+            isinstance(tv_data, dict)
+            and self._is_non_negative_integer(tv_data.get("season"))
+            and self._is_positive_integer(tv_data.get("episode"))
+        )
+
+    def _is_floppy_tracking_excluded(self):
+        return (
+            self._is_live_tv()
+            or bool(self.data.get("is_informational_placeholder"))
+            or not self._has_floppy_tracking_identity()
+        )
+
+    def _has_floppy_tracking_identity(self):
         ids = self.data.get("ids")
         if not isinstance(ids, dict) or not self._is_positive_integer(ids.get("tmdb_id")):
             return False

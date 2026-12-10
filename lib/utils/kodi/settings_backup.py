@@ -80,6 +80,7 @@ SENSITIVE_SETTING_IDS = {
     "nuvio_access_token",
     "nuvio_refresh_token",
     "nuvio_expires_at",
+    "floppy_token",
     "webdav_password",
     "torrserver_password",
 }

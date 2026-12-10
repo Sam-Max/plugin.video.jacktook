@@ -2290,6 +2290,58 @@
                     </dependencies>
                 </setting>
             </group>
+            <group id="floppy" label="91084">
+                <setting id="floppy_enabled" type="boolean" label="91085" help="91086">
+                    <default>false</default>
+                    <control type="toggle" />
+                </setting>
+                <setting id="floppy_base_url" type="string" label="91087" help="91088">
+                    <default />
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <control type="edit" format="string" />
+                    <dependencies>
+                        <dependency type="visible">
+                            <condition operator="is" setting="floppy_enabled">true</condition>
+                        </dependency>
+                    </dependencies>
+                </setting>
+                <setting id="floppy_token" type="string" label="91089" help="91090">
+                    <default />
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <control type="edit" format="string">
+                        <hidden>true</hidden>
+                    </control>
+                    <dependencies>
+                        <dependency type="visible">
+                            <condition operator="is" setting="floppy_enabled">true</condition>
+                        </dependency>
+                    </dependencies>
+                </setting>
+                <setting id="floppy_scrobbling_enabled" type="boolean" label="91091" help="91092">
+                    <default>true</default>
+                    <control type="toggle" />
+                    <dependencies>
+                        <dependency type="visible">
+                            <condition operator="is" setting="floppy_enabled">true</condition>
+                        </dependency>
+                    </dependencies>
+                </setting>
+                <setting id="floppy_test" type="action" label="91093" help="91094">
+                    <data>RunPlugin(plugin://plugin.video.jacktook/?action=floppy_test)</data>
+                    <control type="button" format="action">
+                        <close>true</close>
+                    </control>
+                    <dependencies>
+                        <dependency type="visible">
+                            <condition operator="is" setting="floppy_enabled">true</condition>
+                        </dependency>
+                    </dependencies>
+                </setting>
+            </group>
             <group id="yamtrack" label="90958">
                 <setting id="yamtrack_enabled" type="boolean" label="90959" help="">
                     <default>false</default>
