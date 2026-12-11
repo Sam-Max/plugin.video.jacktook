@@ -1570,6 +1570,40 @@ def _bare_player(player_module):
     return player
 
 
+def test_cached_jacktorr_playback_is_redirected_and_reports_native_failure(monkeypatch):
+    from urllib.parse import parse_qs, urlsplit
+
+    from lib.utils.kodi import utils
+
+    player_module = _player_module(monkeypatch)
+    player = _bare_player(player_module)
+    player.PLAYLIST = MagicMock()
+    cleared = MagicMock()
+    monkeypatch.setattr(player_module, "clear_property", cleared)
+    monkeypatch.setattr(utils, "ADDON_ID", "plugin.video.jacktook")
+    player.playback_session_id = "new-session"
+    player.set_constants({
+        "url": "plugin://plugin.video.jacktorr/play_url?url=https%3A%2F%2Fexample.com%2Ffile.torrent"
+        "&resolution_token=stale",
+        "trakt_resume_progress": "50",
+    })
+    player._scope_resolution_signal()
+
+    parsed = urlsplit(player.url)
+    assert parsed.netloc == "plugin.video.jacktook"
+    assert parse_qs(parsed.query) == {
+        "action": ["torrserver_play_url"],
+        "url": ["https://example.com/file.torrent"],
+        "resolution_token": ["new-session"],
+    }
+    assert player.data["url"] == player.url
+    assert player.data["trakt_resume_progress"] == "50"
+    assert player._resolution_status_property == (
+        "plugin.video.jacktook.torrserver.resolution_status.new-session"
+    )
+    cleared.assert_any_call(player._resolution_status_property)
+
+
 def test_plugin_start_failure_ignored_for_direct_urls(monkeypatch):
     player_module = _player_module(monkeypatch)
     test_player = _bare_player(player_module)

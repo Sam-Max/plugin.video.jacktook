@@ -2,6 +2,16 @@ import importlib
 import json
 import sys
 from unittest.mock import MagicMock, patch
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def addon_id(monkeypatch):
+    from lib.utils.kodi import utils
+
+    monkeypatch.setattr(utils, "ADDON_ID", "plugin.video.jacktook")
 
 
 def _load_torrserver_utils():
@@ -59,7 +69,14 @@ class TestDownloadTorrentSubtitles:
                 auto_select=False, folder_path="/addon/profile/subtitles/abc123"
             )
             mock_notification.assert_called_once_with("Subtitles downloaded successfully")
-            playback_url = "plugin://plugin.video.jacktorr/buffer_and_play?info_hash=abc123&file_id=1&path=movie.mkv"
+            playback_url = mock_player.play.call_args.args[0]
+            parsed = urlsplit(playback_url)
+            assert (parsed.scheme, parsed.netloc, parsed.path) == ("plugin", "plugin.video.jacktook", "/")
+            assert parse_qs(parsed.query) == {
+                "action": ["buffer_and_play"], "info_hash": ["abc123"], "file_id": ["1"],
+                "path": ["movie.mkv"], "title": ["Test Movie"],
+                "subtitles": [json.dumps(["/path/to/sub.srt"])],
+            }
             MockListItem.assert_called_once_with(label="Test Movie", path=playback_url)
             mock_listitem.setSubtitles.assert_called_once_with(["/path/to/sub.srt"])
             mock_player.play.assert_called_once_with(playback_url, mock_listitem)
@@ -164,7 +181,14 @@ class TestDownloadAndPlaySubtitles:
 
             module.download_and_play_subtitles(params)
 
-            playback_url = "plugin://plugin.video.jacktorr/buffer_and_play?info_hash=abc123&file_id=1&path=movie.mkv"
+            playback_url = mock_player.play.call_args.args[0]
+            parsed = urlsplit(playback_url)
+            assert (parsed.scheme, parsed.netloc, parsed.path) == ("plugin", "plugin.video.jacktook", "/")
+            assert parse_qs(parsed.query) == {
+                "action": ["buffer_and_play"], "info_hash": ["abc123"], "file_id": ["1"],
+                "path": ["movie.mkv"], "title": ["Test Movie"],
+                "subtitles": [json.dumps(["/path/to/sub.srt"])],
+            }
             MockListItem.assert_called_once_with(label="Test Movie", path=playback_url)
             mock_listitem.setSubtitles.assert_called_once_with(["/path/to/sub.srt"])
             mock_player.play.assert_called_once_with(playback_url, mock_listitem)

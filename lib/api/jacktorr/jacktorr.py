@@ -2,9 +2,16 @@ from json import dumps
 from urllib.parse import quote
 
 import requests
-from requests.auth import HTTPBasicAuth
+from requests.auth import AuthBase, HTTPBasicAuth
 
 from lib.utils.kodi.utils import notification
+
+
+class _NoAuth(AuthBase):
+    def __call__(self, request):
+        # Explicit auth prevents requests from falling back to session or netrc credentials.
+        request.headers.pop("Authorization", None)
+        return request
 
 
 class TorrServer:
@@ -12,11 +19,11 @@ class TorrServer:
         self._base_url = "{}://{}:{}".format("https" if ssl_enabled else "http", host, port)
         self._username = username
         self._password = password
-        self._auth = HTTPBasicAuth(self._username, self._password)
+        self._auth = HTTPBasicAuth(username, password) if username or password else _NoAuth()
         self._session = session or requests
 
     @staticmethod
-    def _normalize_json_response(data):
+    def _normalize_json_response(data, *, status_code=None):
         """Normalize TorrServer responses that may return a list instead of a dict.
 
         Some TorrServer versions wrap single-object responses in a list.
@@ -25,7 +32,7 @@ class TorrServer:
         """
         if isinstance(data, list):
             if not data:
-                raise TorrServerError("TorrServer returned empty list")
+                raise TorrServerError("TorrServer returned empty list", status_code=status_code)
             return data[0]
         return data
 
@@ -89,13 +96,17 @@ class TorrServer:
             )
         )
 
-    def torrents(self):
+    def torrents(self, *, timeout=None):
         """Read info about all torrents (doesn't fill file_stats info)
 
         Returns the raw list from TorrServer. Unlike single-object endpoints,
         /torrents list returns a proper JSON array — pass it through as-is.
         """
-        return self._post("/torrents", data=dumps({"action": "list"})).json()
+        options = {} if timeout is None else {"timeout": timeout, "notify_errors": False}
+        response = self._post("/torrents", data=dumps({"action": "list"}), **options)
+        if timeout is not None:
+            self._check_playback_response(response, "/torrents")
+        return response.json()
 
     def get_torrent_info_by_hash(self, hash):
         """Not extended info"""
@@ -103,20 +114,42 @@ class TorrServer:
             self._post("/torrents", data=dumps({"action": "get", "hash": hash})).json()
         )
 
-    def get_torrent_info(self, link):
-        """Read extended info of one torrent"""
-        return self._normalize_json_response(
-            self._get("/stream", params={"link": link, "stat": "true"}).json()
-        )
+    def get_torrent_info(self, link, *, timeout=None):
+        """Read extended info, optionally bounding and validating a playback poll."""
+        params = {"link": link, "stat": "true"}
+        if timeout is not None:
+            return self._get_stream_status(params, timeout=timeout)
+        return self._normalize_json_response(self._get("/stream", params=params).json())
 
     def get_torrent_file_info(self, link, file_index=1):
         """Read extended info of file of torrent"""
-        return self._normalize_json_response(
-            self._get("/stream", params={"link": link, "index": file_index, "stat": "true"}).json()
-        )
+        return self._get_stream_status({"link": link, "index": file_index, "stat": "true"})
 
-    def drop_torrent(self, hash):
-        return self._post("/torrents", data=dumps({"action": "drop", "hash": hash}))
+    def _get_stream_status(self, params, timeout=5):
+        response = self._get("/stream", params=params, timeout=timeout, notify_errors=False)
+        self._check_playback_response(response, "/stream")
+        try:
+            data = self._normalize_json_response(response.json(), status_code=response.status_code)
+        except ValueError as exc:
+            raise TorrServerError("Invalid TorrServer stream status", status_code=200) from exc
+        if not isinstance(data, dict):
+            raise TorrServerError("Invalid TorrServer stream status", status_code=200)
+        return data
+
+    @staticmethod
+    def _check_playback_response(response, endpoint):
+        if response.status_code != 200:
+            raise TorrServerError(
+                f"TorrServer {endpoint} returned HTTP {response.status_code}",
+                status_code=response.status_code,
+            )
+
+    def drop_torrent(self, hash, *, timeout=None):
+        options = {} if timeout is None else {"timeout": timeout, "notify_errors": False}
+        response = self._post("/torrents", data=dumps({"action": "drop", "hash": hash}), **options)
+        if timeout is not None:
+            response.raise_for_status()
+        return response
 
     def remove_torrent(self, info_hash, save_to_db=True):
         """Delete torrent from TorrServer"""
@@ -140,7 +173,7 @@ class TorrServer:
 
     def preload_torrent(self, link, file_id=1, title=""):
         """Preload torrent"""
-        return self._get(
+        response = self._get(
             "/stream",
             params={
                 "link": link,
@@ -149,11 +182,23 @@ class TorrServer:
                 "stat": "true",
                 "preload": "true",
             },
+            timeout=60,
+            notify_errors=False,
         )
+        self._check_playback_response(response, "/stream")
+        return response
 
     def get_stream_url(self, link, path, file_id):
         """Returns the stream url"""
         return f"{self._base_url}/stream/{quote(path)}?link={link}&index={file_id}&play"
+
+    def get_playlist(self, link, file_id):
+        """Read the M3U playlist TorrServer builds for its external subtitles."""
+        response = self._get(
+            "/playlist", params={"hash": link, "index": file_id}, timeout=5, notify_errors=False,
+        )
+        self._check_playback_response(response, "/playlist")
+        return response.content.decode("utf-8", errors="replace")
 
     def get_settings(self):
         res = self._post("/settings", data=dumps({"action": "get"}))
@@ -171,15 +216,22 @@ class TorrServer:
     def _delete(self, url, **kwargs):
         return self._request("delete", url, **kwargs)
 
-    def _request(self, method, url, **kwargs):
+    def _request(self, method, url, *, notify_errors=True, **kwargs):
         try:
             return self._session.request(method, self._base_url + url, auth=self._auth, **kwargs)
-        except Exception as e:
-            raise TorrServerError(str(e)) from e
+        except Exception as exc:
+            if notify_errors:
+                raise TorrServerError(str(exc)) from exc
+            if not isinstance(exc, requests.RequestException):
+                raise
+            code = exc.response.status_code if exc.response is not None else None
+            raise TorrServerError(str(exc), status_code=code, notify=False) from exc
 
 
 class TorrServerError(Exception):
-    def __init__(self, message):
+    def __init__(self, message, status_code=None, *, notify=True):
         self.message = message
+        self.status_code = status_code
         super().__init__(self.message)
-        notification(self.message)
+        if notify and status_code is None:
+            notification(self.message)

@@ -132,6 +132,7 @@ def test_radar_result_uses_original_uri_for_playback(
 ):
     routing.api.search.return_value = [{**RADAR_RESULT, "uri": uri}]
     settings = {"torrent_enable": "true", "torrent_client": client.capitalize()}
+    monkeypatch.setattr(utils, "ADDON_ID", "plugin.video.jacktook")
     monkeypatch.setattr(utils.ADDON, "getSetting", lambda name: settings.get(name, ""))
     monkeypatch.setattr(utils, "Window", Mock(return_value=Mock(getProperty=Mock(return_value=""))))
     get = Mock(
@@ -149,11 +150,18 @@ def test_radar_result_uses_original_uri_for_playback(
     resolved = window._ensure_playback_info(source)
 
     playback = urlparse(resolved["url"])
-    assert (playback.scheme, playback.netloc, playback.path) == (
-        "plugin",
-        f"plugin.video.{client}",
-        "/play_magnet" if uri == MAGNET and client != "elementum" else path,
-    )
+    if client == "jacktorr":
+        assert (playback.scheme, playback.netloc, playback.path) == (
+            "plugin", "plugin.video.jacktook", "/",
+        )
+        expected_action = "play_magnet" if uri == MAGNET else "torrserver_play_url"
+        assert parse_qs(playback.query)["action"] == [expected_action]
+    else:
+        assert (playback.scheme, playback.netloc, playback.path) == (
+            "plugin",
+            f"plugin.video.{client}",
+            "/play_magnet" if uri == MAGNET and client != "elementum" else path,
+        )
     key = "magnet" if uri == MAGNET and client != "elementum" else param
     assert parse_qs(playback.query)[key] == [uri]
     assert source.size == 1_234_567_891

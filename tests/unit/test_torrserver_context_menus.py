@@ -2,6 +2,16 @@ import importlib
 import json
 import sys
 from unittest.mock import MagicMock, patch
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def addon_id(monkeypatch):
+    from lib.utils.kodi import utils
+
+    monkeypatch.setattr(utils, "ADDON_ID", "plugin.video.jacktook")
 
 
 def _load_navigation_module():
@@ -184,9 +194,12 @@ class TestTorrentFilesContextMenu:
             assert meta["ids"]["imdb_id"] == "tt123"
             mock_list_item.getVideoInfoTag.assert_called_once()
             mock_video_tag.setTitle.assert_called_once_with("Test Movie")
-            jacktorr_url = "plugin://plugin.video.jacktorr/buffer_and_play?info_hash=abc123&file_id=1&path=movie.mkv"
-            mock_list_item.setPath.assert_any_call(jacktorr_url)
-            mock_add_dir.assert_called_once_with(utils.get_addon_handle(), jacktorr_url, mock_list_item)
+            playback_url = (
+                "plugin://plugin.video.jacktook/?action=buffer_and_play"
+                "&info_hash=abc123&file_id=1&path=movie.mkv"
+            )
+            mock_list_item.setPath.assert_any_call(playback_url)
+            mock_add_dir.assert_called_once_with(utils.get_addon_handle(), playback_url, mock_list_item)
 
     def test_uses_torrent_title_when_data_missing(self):
         utils = _load_torrserver_utils()
@@ -298,14 +311,14 @@ class TestTorrentFilesContextMenu:
             assert labels == ["ep01.mkv", "ep02.mkv"]
 
             # _buffer_and_play_url should have received the FULL path (in setPath)
-            # setPath is called twice: once with serve_url, once with jacktorr_url
-            jacktorr_calls = [
+            # setPath is called twice: once with serve_url, once with the playback route.
+            buffered_calls = [
                 call
                 for call in mock_list_item.setPath.call_args_list
                 if "buffer_and_play" in str(call)
             ]
-            assert len(jacktorr_calls) == 2
-            assert f"path={full_path}" in str(jacktorr_calls[0])
+            assert len(buffered_calls) == 2
+            assert parse_qs(urlsplit(buffered_calls[0].args[0]).query)["path"] == [full_path]
 
     def test_filters_out_pad_files_from_listing(self):
         utils = _load_torrserver_utils()
