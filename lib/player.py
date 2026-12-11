@@ -24,6 +24,11 @@ from lib.gui.pause_info_overlay import (
     get_current_streams,
     get_file_size,
 )
+from lib.torrent_playback.routes import (
+    RESOLUTION_STATUS_PREFIX,
+    is_playback_url,
+    redirect_cached_playback_url,
+)
 from lib.utils.general.utils import (
     make_listing,
     set_watched_file,
@@ -141,6 +146,8 @@ class JacktookPLayer(xbmc.Player):
             ),
             None,
         )
+        if is_playback_url(self.url):
+            status_prefix = RESOLUTION_STATUS_PREFIX
         if status_prefix is None:
             return
 
@@ -150,12 +157,12 @@ class JacktookPLayer(xbmc.Player):
             return
 
         # Each playback gets its own failure property so late cleanup from an
-        # older Elementum player cannot overwrite a newer attempt.
+        # older plugin player cannot overwrite a newer attempt.
         failure_property = f"{status_prefix}{session_id}"
         self._resolution_status_property = failure_property
         clear_property(failure_property)
 
-        # A reused Elementum playback URL may already contain an older session
+        # A reused playback URL may already contain an older session
         # marker. Replace it rather than accumulating markers across handoffs.
         from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -178,7 +185,7 @@ class JacktookPLayer(xbmc.Player):
         )
         self.data["url"] = self.url
 
-        kodilog(f"[PLAYER] Scoped Elementum resolution to {session_id[:8]}")
+        kodilog(f"[PLAYER] Scoped plugin resolution to {session_id[:8]}")
 
     def _owns_playback_session(self) -> bool:
         return bool(self.playback_session_id) and (
@@ -1460,7 +1467,7 @@ class JacktookPLayer(xbmc.Player):
         if not (data.get("playnext_context") or data.get("autoplay")):
             clear_property("jacktook_consecutive_autoplays")
         self.data = data
-        self.url = self.data["url"]
+        self.url = self.data["url"] = redirect_cached_playback_url(self.data["url"])
         self.watched_percentage = self.data.get("progress", 0.0)
         self.total_time = 0
         self.current_time = 0

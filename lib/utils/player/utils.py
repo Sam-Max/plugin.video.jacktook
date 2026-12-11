@@ -11,11 +11,11 @@ from lib.db.cached import cache
 from lib.domain.torrent import TorrentStream
 from lib.jacktook.utils import kodilog
 from lib.utils.debrid.debrid_utils import (
+    _is_torrent_ready_in_debrid,
     get_debrid_direct_url,
     get_debrid_pack_direct_url,
     is_supported_debrid_type,
 )
-from lib.utils.debrid.debrid_utils import _is_torrent_ready_in_debrid
 from lib.utils.general.utils import (
     DebridType,
     Indexer,
@@ -25,18 +25,18 @@ from lib.utils.general.utils import (
     torrent_clients,
 )
 from lib.utils.kodi.logging import summarize_locator_for_log
-from lib.utils.parsers.pack_parser import (
-    pack_scope_allows_transition,
-    playback_pack_scope,
-)
 from lib.utils.kodi.utils import (
+    build_url,
     execute_builtin,
     get_setting,
     is_elementum_addon,
-    is_jacktorr_addon_enabled,
     is_torrest_addon,
     notification,
     translation,
+)
+from lib.utils.parsers.pack_parser import (
+    pack_scope_allows_transition,
+    playback_pack_scope,
 )
 
 _ELEMENTUM_MOVIE_FILE_SEPARATOR = r"[\s._'’\-]+"
@@ -382,33 +382,17 @@ def build_elementum_pack_next_playback(
 
 def get_jacktorr_url(magnet: str, url: str, data: Optional[Dict[str, Any]] = None) -> Optional[str]:
     kodilog(
-        f"Preparing Jacktorr URL with magnet={summarize_locator_for_log(magnet)!r}, url={summarize_locator_for_log(url)!r}, has_magnet={bool(magnet)}, has_url={bool(url)}",
+        f"Preparing TorrServer URL with magnet={summarize_locator_for_log(magnet)!r}, "
+        f"url={summarize_locator_for_log(url)!r}, has_magnet={bool(magnet)}, has_url={bool(url)}",
         level=LOGDEBUG,
     )
-    if not is_jacktorr_addon_enabled():
-        if Dialog().yesno(
-            translation(30253),
-            translation(30255),
-            yeslabel=translation(90605),
-            nolabel=translation(90606),
-        ):
-            execute_builtin("InstallAddon(plugin.video.jacktorr)")
-            notification(translation(91058) % "Jacktorr")
-        else:
-            notification(translation(30253))
-        return None
-
-    _save_jacktorr_playback_metadata(magnet, data or {})
-    poster = (data or {}).get("poster") or ""
-    poster_param = f"&poster={quote(poster)}" if poster else ""
-    title = (data or {}).get("title") or ""
-    title_param = f"&title={quote(title)}" if title else ""
-    description = (data or {}).get("description") or ""
-    description_param = f"&description={quote(description)}" if description else ""
-    category = _get_jacktorr_category((data or {}).get("mode"))
-    category_param = f"&category={quote(category)}" if category else ""
-    tv_data = (data or {}).get("tv_data")
-    season_episode_param = ""
+    data = data or {}
+    _save_jacktorr_playback_metadata(magnet, data)
+    params = {key: data[key] for key in ("poster", "title", "description") if data.get(key)}
+    category = _get_jacktorr_category(data.get("mode"))
+    if category:
+        params["category"] = category
+    tv_data = data.get("tv_data")
     if isinstance(tv_data, dict):
         season = tv_data.get("season")
         episode = tv_data.get("episode")
@@ -416,15 +400,13 @@ def get_jacktorr_url(magnet: str, url: str, data: Optional[Dict[str, Any]] = Non
             not isinstance(value, bool) and str(value).isdigit()
             for value in (season, episode)
         ):
-            season_episode_param = f"&season={quote(str(season))}&episode={quote(str(episode))}"
+            params.update(season=str(season), episode=str(episode))
     if magnet:
-        _url = f"plugin://plugin.video.jacktorr/play_magnet?magnet={quote(magnet)}{poster_param}{title_param}{description_param}{category_param}{season_episode_param}"
-    elif url:
-        _url = f"plugin://plugin.video.jacktorr/play_url?url={quote(url)}{poster_param}{title_param}{description_param}{category_param}{season_episode_param}"
-    else:
-        kodilog("Jacktorr playback failed due to empty magnet and url", level=LOGDEBUG)
-        raise TorrentException("No magnet or url found for Jacktorr playback")
-    return _url
+        return build_url("play_magnet", magnet=magnet, **params)
+    if url:
+        return build_url("torrserver_play_url", url=url, **params)
+    kodilog("TorrServer playback failed due to empty magnet and url", level=LOGDEBUG)
+    raise TorrentException("No magnet or url found for Jacktorr playback")
 
 
 def _get_jacktorr_category(mode: Any) -> Optional[str]:

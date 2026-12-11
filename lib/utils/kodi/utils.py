@@ -8,7 +8,7 @@ import time
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta
 from typing import Any, Union
-from urllib.parse import quote, urlencode
+from urllib.parse import urlencode
 
 import xbmc
 import xbmcaddon
@@ -447,13 +447,11 @@ def url_for(action, **kwargs):
 
 
 def play_info_hash(info_hash):
-    url = f"plugin://{JACKTORR_ADDON_ID}/play_info_hash?info_hash={quote(info_hash)}"
-    return f"PlayMedia({url})"
+    return kodi_play_media("play_info_hash", info_hash=info_hash)
 
 
 def buffer_and_play(info_hash, file_id, path):
-    url = f"plugin://{JACKTORR_ADDON_ID}/buffer_and_play?info_hash={info_hash}&file_id={file_id}&path={quote(path)}"
-    return f"PlayMedia({url})"
+    return kodi_play_media("buffer_and_play", info_hash=info_hash, file_id=file_id, path=path)
 
 
 def kodi_play_media(name, *args, **kwargs):

@@ -3,7 +3,6 @@ import json
 import os
 from datetime import timedelta
 from io import BytesIO
-from urllib.parse import quote
 
 import requests
 import xbmc
@@ -44,19 +43,18 @@ from lib.utils.kodi.utils import (
     show_picture,
     translation,
 )
-from lib.utils.torrent.torrserver_init import get_torrserver_api
 from lib.utils.torrent.display_metadata import (
     delete_display_metadata,
     get_display_metadata,
     save_display_metadata,
 )
+from lib.utils.torrent.torrserver_init import get_torrserver_api
 from lib.vendor.bencodepy import bencodepy
 
 
-def _buffer_and_play_url(info_hash, file_id, path):
-    return (
-        "plugin://plugin.video.jacktorr/buffer_and_play"
-        f"?info_hash={info_hash}&file_id={file_id}&path={quote(path or '')}"
+def _buffer_and_play_url(info_hash, file_id, path, **params):
+    return build_url(
+        "buffer_and_play", info_hash=info_hash, file_id=file_id, path=path or "", **params
     )
 
 
@@ -492,7 +490,8 @@ def download_torrent_subtitles(params):
         selected_file = _select_torrent_video_file(info_hash)
         if selected_file:
             playback_url = _buffer_and_play_url(
-                info_hash, selected_file.get("id"), selected_file.get("path")
+                info_hash, selected_file.get("id"), selected_file.get("path"),
+                title=title or "", subtitles=list(result),
             )
             listitem = xbmcgui.ListItem(label=title, path=playback_url)
             listitem.setSubtitles(result)
@@ -540,7 +539,9 @@ def download_and_play_subtitles(params):
             notification(translation(90252))
         return
 
-    playback_url = _buffer_and_play_url(info_hash, file_id, path)
+    playback_url = _buffer_and_play_url(
+        info_hash, file_id, path, title=title or "", subtitles=list(subtitle_paths)
+    )
     listitem = xbmcgui.ListItem(label=title, path=playback_url)
     listitem.setSubtitles(subtitle_paths)
     xbmc.Player().play(playback_url, listitem)

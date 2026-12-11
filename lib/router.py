@@ -9,6 +9,8 @@ action are imported.
 import sys
 from urllib import parse
 
+from lib.torrent_playback.routes import PLAYBACK_ACTIONS
+
 # ---------------------------------------------------------------------------
 # Action sets for set-based lookups
 # ---------------------------------------------------------------------------
@@ -49,7 +51,7 @@ _DEBRID_ACTIONS = frozenset(
     }
 )
 
-_TORRSERVER_ACTIONS = frozenset(
+_TORRSERVER_ACTIONS = PLAYBACK_ACTIONS | frozenset(
     {
         "torrents",
         "torrserver_add",
@@ -642,7 +644,11 @@ def _route_nuvio(action, params):
 
 
 def _route_torrserver(action, params):
-    if action in ("torrent_action", "torrent_files", "display_picture", "display_text"):
+    if action in PLAYBACK_ACTIONS:
+        from lib.torrent_playback.playback import resolve_torrent
+
+        resolve_torrent(action, params)
+    elif action in ("torrent_action", "torrent_files", "display_picture", "display_text"):
         from lib.utils.torrent.torrserver_utils import (
             display_picture,
             display_text,

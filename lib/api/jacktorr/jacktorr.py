@@ -103,17 +103,35 @@ class TorrServer:
             self._post("/torrents", data=dumps({"action": "get", "hash": hash})).json()
         )
 
-    def get_torrent_info(self, link):
-        """Read extended info of one torrent"""
-        return self._normalize_json_response(
-            self._get("/stream", params={"link": link, "stat": "true"}).json()
-        )
+    def get_torrent_info(self, link, *, timeout=None):
+        """Read extended info, optionally bounding and validating a playback poll."""
+        params = {"link": link, "stat": "true"}
+        if timeout is not None:
+            return self._get_stream_status(params, timeout=timeout)
+        return self._normalize_json_response(self._get("/stream", params=params).json())
 
     def get_torrent_file_info(self, link, file_index=1):
         """Read extended info of file of torrent"""
-        return self._normalize_json_response(
-            self._get("/stream", params={"link": link, "index": file_index, "stat": "true"}).json()
-        )
+        return self._get_stream_status({"link": link, "index": file_index, "stat": "true"})
+
+    def _get_stream_status(self, params, timeout=5):
+        response = self._get("/stream", params=params, timeout=timeout)
+        self._check_playback_response(response, "/stream")
+        try:
+            data = self._normalize_json_response(response.json())
+        except ValueError as exc:
+            raise TorrServerError("Invalid TorrServer stream status", status_code=200) from exc
+        if not isinstance(data, dict):
+            raise TorrServerError("Invalid TorrServer stream status", status_code=200)
+        return data
+
+    @staticmethod
+    def _check_playback_response(response, endpoint):
+        if response.status_code != 200:
+            raise TorrServerError(
+                f"TorrServer {endpoint} returned HTTP {response.status_code}",
+                status_code=response.status_code,
+            )
 
     def drop_torrent(self, hash):
         return self._post("/torrents", data=dumps({"action": "drop", "hash": hash}))
@@ -140,7 +158,7 @@ class TorrServer:
 
     def preload_torrent(self, link, file_id=1, title=""):
         """Preload torrent"""
-        return self._get(
+        response = self._get(
             "/stream",
             params={
                 "link": link,
@@ -149,11 +167,20 @@ class TorrServer:
                 "stat": "true",
                 "preload": "true",
             },
+            timeout=60,
         )
+        self._check_playback_response(response, "/stream")
+        return response
 
     def get_stream_url(self, link, path, file_id):
         """Returns the stream url"""
         return f"{self._base_url}/stream/{quote(path)}?link={link}&index={file_id}&play"
+
+    def get_playlist(self, link, file_id):
+        """Read the M3U playlist TorrServer builds for its external subtitles."""
+        response = self._get("/playlist", params={"hash": link, "index": file_id}, timeout=5)
+        self._check_playback_response(response, "/playlist")
+        return response.content.decode("utf-8", errors="replace")
 
     def get_settings(self):
         res = self._post("/settings", data=dumps({"action": "get"}))
@@ -179,7 +206,9 @@ class TorrServer:
 
 
 class TorrServerError(Exception):
-    def __init__(self, message):
+    def __init__(self, message, status_code=None):
         self.message = message
+        self.status_code = status_code
         super().__init__(self.message)
-        notification(self.message)
+        if status_code is None:
+            notification(self.message)
