@@ -105,11 +105,8 @@ class BuiltinTorrServer:
             message = f"Built-in TorrServer: {exc}"
             kodi.kodilog(f"Error: {message}")
             if not self._abort_requested():
-                # The service batches child exits into a single notification
-                # after its retry budget; standalone callers still hear both.
-                if self._on_linux_exit is None:
-                    kodi.notification(message)
-                else:
+                kodi.notification(message)
+                if self._on_linux_exit is not None:
                     self._on_linux_exit()
             return False
         except InterruptedError:

@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 from threading import get_ident
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 import xbmc
@@ -237,7 +237,10 @@ def test_crash_loop_backs_off_and_latches_after_four_exits(service, monkeypatch,
     steps.extend([heartbeat] * 20)
     _run()
     assert launches == [0, 2, 4, 9]
-    notify.assert_called_once_with("Built-in TorrServer: Linux child repeatedly exited")
+    assert notify.call_args_list == [
+        call("Built-in TorrServer: Linux TorrServer exited during startup (1)"),
+        call("Built-in TorrServer: Linux child repeatedly exited"),
+    ]
     for child in children:
         child.terminate.assert_not_called()
         child.wait.assert_not_called()
