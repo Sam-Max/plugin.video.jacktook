@@ -2,6 +2,7 @@
 
 from time import monotonic
 
+import requests
 import xbmc
 
 from lib.api.jacktorr.jacktorr import TorrServerError
@@ -37,9 +38,11 @@ def monitor_playback(api, info_hash, url, name):
                 if now >= next_refresh:
                     next_refresh = now + 1
                     try:
-                        overlay.update(api.get_torrent_info(info_hash, timeout=5), name)
-                    except TorrServerError:
+                        info = api.get_torrent_info(info_hash, timeout=5)
+                    except (TorrServerError, requests.RequestException):
                         kodilog("[TORRSERVER] Could not refresh pause overlay")
+                    else:
+                        overlay.update(info, name)
             elif overlay is not None:
                 overlay.close()
                 overlay = None

@@ -1,6 +1,7 @@
 """Resolve Jacktook plugin requests to buffered TorrServer streams."""
 
 import json
+from io import BytesIO
 from urllib.parse import parse_qs, urlsplit
 
 import requests
@@ -11,6 +12,7 @@ from lib.torrent_playback.buffering import (
     PlaybackCancelledError,
     PlaybackError,
     buffer_file,
+    drop_after_failure,
     wait_for_metadata,
 )
 from lib.torrent_playback.episode_matching import match_episode_file
@@ -46,7 +48,7 @@ def _select_file(info, season, episode):
     ]
     if not candidates:
         raise PlaybackError("No candidate video files found in torrent")
-    if len(candidates) == 1:
+    if len(candidates) == 1 and (season in (None, "") or episode in (None, "")):
         return candidates[0]
 
     torrent_title = " ".join(str(info.get(key) or "") for key in ("title", "name"))
@@ -75,8 +77,10 @@ def _add_torrent(api, action, params):
         try:
             with requests.get(url, headers=headers, stream=True, timeout=30) as response:
                 response.raise_for_status()
+                torrent = BytesIO(response.content)
+                torrent.name = "torrent.torrent"
                 info_hash = api.add_torrent_obj(
-                    response.raw, title=title, poster=poster, category=category
+                    torrent, title=title, poster=poster, category=category,
                 )
         except requests.RequestException as exc:
             raise PlaybackError("Failed to download torrent file") from exc
@@ -125,22 +129,37 @@ def _subtitles(api, info_hash, file_id, params):
     return list(dict.fromkeys(downloaded + external))
 
 
-def _resolve(api, action, params):
-    if action == "buffer_and_play":
-        info_hash = _required(params, "info_hash")
-        path = _required(params, "path")
-        file_id = _required(params, "file_id")
-    else:
-        info_hash = (
-            _required(params, "info_hash") if action == "play_info_hash"
-            else _add_torrent(api, action, params)
-        )
+def _torrent_hashes(api):
+    try:
+        return {entry["hash"].lower() for entry in api.torrents(timeout=5)}
+    except Exception as exc:
+        # Without a snapshot we cannot tell a new torrent from a pre-existing one.
+        kodilog(f"[TORRSERVER] Could not check existing torrents: {type(exc).__name__}")
+        return None
 
-    info = wait_for_metadata(api, info_hash, api.get_torrent_info(info_hash, timeout=5))
-    if action != "buffer_and_play":
-        selected = _select_file(info, params.get("season"), params.get("episode"))
-        path = _required(selected, "path")
-        file_id = str(_required(selected, "id"))
+
+def _resolve(api, action, params):
+    added = False
+    if action in ("buffer_and_play", "play_info_hash"):
+        info_hash = _required(params, "info_hash")
+        if action == "buffer_and_play":
+            path = _required(params, "path")
+            file_id = _required(params, "file_id")
+    else:
+        existing = _torrent_hashes(api)
+        info_hash = _add_torrent(api, action, params)
+        added = existing is not None and info_hash.lower() not in existing
+
+    try:
+        info = wait_for_metadata(api, info_hash)
+        if action != "buffer_and_play":
+            selected = _select_file(info, params.get("season"), params.get("episode"))
+            path = _required(selected, "path")
+            file_id = str(_required(selected, "id"))
+    except Exception:
+        if added:
+            drop_after_failure(api, info_hash)
+        raise
     buffer_file(api, info_hash, file_id)
 
     url = api.get_stream_url(link=info_hash, file_id=file_id, path=path)
