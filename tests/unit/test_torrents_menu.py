@@ -2,18 +2,18 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from lib import navigation
+from lib import navigation, router
 from lib.nav import torrserver as nav_torrserver
 
 
-def _call_root(params, api=None):
+def _call_root(params, api=None, *, addon=False, action="torrents"):
     api = api or MagicMock()
     api.torrents.return_value = [
-        {"hash": "m", "category": "movie"},
-        {"hash": "u"},
+        {"hash": "m", "title": "Movie", "category": "movie"},
+        {"hash": "u", "title": "Uncategorized"},
     ]
     items = []
-    with patch.object(navigation, "JACKTORR_ADDON", True), patch.object(
+    with patch.object(navigation, "JACKTORR_ADDON", addon), patch.object(
         navigation, "get_torrserver_api", return_value=api
     ), patch.object(navigation, "translation", side_effect=lambda v: f"label-{v}"), patch.object(
         navigation,
@@ -25,51 +25,44 @@ def _call_root(params, api=None):
         navigation,
         "addDirectoryItem",
         side_effect=lambda _h, url, li, isFolder=False: items.append((li.label, url, isFolder)),
-    ), patch.object(navigation, "end_of_directory"), patch.object(navigation, "apply_section_view"):
-        navigation.torrents(params)
+    ), patch.object(navigation, "end_of_directory"), patch.object(
+        navigation, "apply_section_view"
+    ), patch.object(navigation, "prune_display_metadata"), patch(
+        "lib.utils.torrent.torrserver_utils.get_torrent_meta", return_value={}
+    ):
+        router._route_torrserver(action, params)
     return items
 
 
-def test_root_lists_exactly_add_and_torrents_entries():
+def test_standalone_root_lists_library_add_search_and_settings_entries():
     assert _call_root({}) == [
         ("label-91077", ("torrserver_add", {}), False),
         ("label-90012", ("torrents", {"list": True}), True),
+        ("label-91109", ("torrserver_all", {}), True),
+        ("label-91114", ("torrserver_search", {"source": "rutor"}), True),
+        ("label-91115", ("torrserver_search", {"source": "torznab"}), True),
+        ("label-91120", ("torrserver_apply_settings", {}), False),
     ]
 
 
-def test_list_shows_category_folders_without_torznab():
-    items = _call_root({"list": "True"})
+@pytest.mark.parametrize("addon", [False, True])
+def test_existing_list_shows_category_folders(addon):
+    items = _call_root({"list": "True"}, addon=addon)
     assert items == [
         ("movie", ("torrents", {"category": "movie"}), True),
         ("label-90963", ("torrents", {"uncategorized": True}), True),
     ]
 
 
-def test_root_without_jacktorr_notifies_and_adds_nothing():
-    with patch.object(navigation, "JACKTORR_ADDON", False), patch.object(
-        navigation, "notification"
-    ) as notif, patch.object(navigation, "translation", side_effect=lambda v: v), patch.object(
-        navigation, "get_torrserver_api"
-    ) as get_api, patch.object(navigation, "addDirectoryItem") as add, patch.object(
-        navigation, "end_of_directory"
-    ):
-        navigation.torrents({})
-    notif.assert_called_once_with(30253)
-    get_api.assert_not_called()
-    add.assert_not_called()
-
-
-def test_router_no_longer_accepts_torznab_search():
-    from lib import router
-
-    assert "torznab_search" not in router._TORRSERVER_ACTIONS
-    assert "torrserver_add" in router._TORRSERVER_ACTIONS
-    assert not hasattr(navigation, "torznab_search")
+def test_all_torrents_route_lists_categorized_and_uncategorized_torrents():
+    assert "torrserver_all" in router._TORRSERVER_ACTIONS
+    assert _call_root({}, action="torrserver_all") == [
+        ("Movie", ("torrent_files", {"info_hash": "m"}), True),
+        ("Uncategorized", ("torrent_files", {"info_hash": "u"}), True),
+    ]
 
 
 def test_router_dispatches_torrserver_add():
-    from lib import router
-
     with patch.object(navigation, "torrserver_add") as add:
         router._route_torrserver("torrserver_add", {"x": "1"})
     add.assert_called_once_with({"x": "1"})
@@ -100,7 +93,7 @@ class _Add:
         self.dialog.select.return_value = self.select
         self.dialog.browse.return_value = self.browse
         m = nav_torrserver
-        with patch.object(m, "JACKTORR_ADDON", self.addon), patch.object(
+        with patch.object(m, "JACKTORR_ADDON", self.addon, create=True), patch.object(
             m, "get_torrserver_api", return_value=self.api
         ), patch.object(m, "translation", side_effect=lambda v: f"label-{v}"), patch.object(
             m, "notification", self.notif
@@ -162,9 +155,9 @@ def test_api_errors_do_not_raise(select, exc):
     t.refresh.assert_not_called()
 
 
-def test_add_without_jacktorr_notifies_and_makes_no_call():
+def test_add_without_jacktorr_uploads_magnet_and_refreshes():
     t = _Add(addon=False).run()
-    t.notif.assert_called_once_with("label-30253")
-    t.api.add_magnet.assert_not_called()
+    t.api.add_magnet.assert_called_once_with("magnet:?xt=urn:btih:abc")
     t.api.add_torrent.assert_not_called()
-    t.dialog.select.assert_not_called()
+    t.notif.assert_called_once_with("label-90360")
+    t.refresh.assert_called_once_with("Container.Refresh")

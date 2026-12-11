@@ -5088,3 +5088,223 @@ msgstr "External TorrServer password"
 msgctxt "#91108"
 msgid "Use HTTPS for external TorrServer"
 msgstr "Use HTTPS for external TorrServer"
+
+msgctxt "#91109"
+msgid "All Torrents"
+msgstr "All Torrents"
+
+msgctxt "#91110"
+msgid "Set poster"
+msgstr "Set poster"
+
+msgctxt "#91111"
+msgid "Enter poster URL"
+msgstr "Enter poster URL"
+
+msgctxt "#91112"
+msgid "Set category"
+msgstr "Set category"
+
+msgctxt "#91113"
+msgid "Enter category"
+msgstr "Enter category"
+
+msgctxt "#91114"
+msgid "Rutor search"
+msgstr "Rutor search"
+
+msgctxt "#91115"
+msgid "Torznab search"
+msgstr "Torznab search"
+
+msgctxt "#91116"
+msgid "New search"
+msgstr "New search"
+
+msgctxt "#91117"
+msgid "Clear history"
+msgstr "Clear history"
+
+msgctxt "#91118"
+msgid "Search torrents"
+msgstr "Search torrents"
+
+msgctxt "#91119"
+msgid "No results"
+msgstr "No results"
+
+msgctxt "#91120"
+msgid "Apply settings to TorrServer"
+msgstr "Apply settings to TorrServer"
+
+msgctxt "#91121"
+msgid "Could not apply TorrServer settings"
+msgstr "Could not apply TorrServer settings"
+
+msgctxt "#91122"
+msgid "TorrServer settings applied"
+msgstr "TorrServer settings applied"
+
+msgctxt "#91123"
+msgid "Could not load the TorrServer library"
+msgstr "Could not load the TorrServer library"
+
+msgctxt "#91124"
+msgid "Could not update the torrent"
+msgstr "Could not update the torrent"
+
+msgctxt "#91125"
+msgid "TorrServer search failed"
+msgstr "TorrServer search failed"
+
+msgctxt "#91126"
+msgid "No results (check that Rutor search is enabled in TorrServer)"
+msgstr "No results (check that Rutor search is enabled in TorrServer)"
+
+msgctxt "#91127"
+msgid "No results (check that Torznab search is enabled in TorrServer)"
+msgstr "No results (check that Torznab search is enabled in TorrServer)"
+
+msgctxt "#91128"
+msgid "Automatically sync daemon settings"
+msgstr "Automatically sync daemon settings"
+
+msgctxt "#91129"
+msgid "Apply the options below to the active TorrServer at startup and when they change."
+msgstr "Apply the options below to the active TorrServer at startup and when they change."
+
+msgctxt "#91130"
+msgid "TorrServer daemon settings"
+msgstr "TorrServer daemon settings"
+
+msgctxt "#91131"
+msgid "Cache size (MB)"
+msgstr "Cache size (MB)"
+
+msgctxt "#91132"
+msgid "ReaderReadAHead"
+msgstr "ReaderReadAHead"
+
+msgctxt "#91133"
+msgid "Preload Cache (%)"
+msgstr "Preload Cache (%)"
+
+msgctxt "#91134"
+msgid "Enable IPv6"
+msgstr "Enable IPv6"
+
+msgctxt "#91135"
+msgid "Disable TCP"
+msgstr "Disable TCP"
+
+msgctxt "#91136"
+msgid "Disable UTP"
+msgstr "Disable UTP"
+
+msgctxt "#91137"
+msgid "Disable PEX"
+msgstr "Disable PEX"
+
+msgctxt "#91138"
+msgid "Disable UPNP"
+msgstr "Disable UPNP"
+
+msgctxt "#91139"
+msgid "Disable DHT"
+msgstr "Disable DHT"
+
+msgctxt "#91140"
+msgid "Disable Upload"
+msgstr "Disable Upload"
+
+msgctxt "#91141"
+msgid "Force Encrypt"
+msgstr "Force Encrypt"
+
+msgctxt "#91142"
+msgid "RetrackersMode"
+msgstr "RetrackersMode"
+
+msgctxt "#91143"
+msgid "Max download rate (B/s)"
+msgstr "Max download rate (B/s)"
+
+msgctxt "#91144"
+msgid "Max upload rate (B/s)"
+msgstr "Max upload rate (B/s)"
+
+msgctxt "#91145"
+msgid "Connections limit"
+msgstr "Connections limit"
+
+msgctxt "#91146"
+msgid "Peers Listen Port"
+msgstr "Peers Listen Port"
+
+msgctxt "#91147"
+msgid "DhtConnectionLimit"
+msgstr "DhtConnectionLimit"
+
+msgctxt "#91148"
+msgid "TorrentDisconnectTimeout"
+msgstr "TorrentDisconnectTimeout"
+
+msgctxt "#91149"
+msgid "Use Disk"
+msgstr "Use Disk"
+
+msgctxt "#91150"
+msgid "Download path"
+msgstr "Download path"
+
+msgctxt "#91151"
+msgid "RemoveCacheOnDrop"
+msgstr "RemoveCacheOnDrop"
+
+msgctxt "#91152"
+msgid "Enable Debug"
+msgstr "Enable Debug"
+
+msgctxt "#91153"
+msgid "Enable DLNA"
+msgstr "Enable DLNA"
+
+msgctxt "#91154"
+msgid "Enable RutorSearch"
+msgstr "Enable RutorSearch"
+
+msgctxt "#91155"
+msgid "Enable Torznab Search"
+msgstr "Enable Torznab Search"
+
+msgctxt "#91156"
+msgid "Not add"
+msgstr "Not add"
+
+msgctxt "#91157"
+msgid "Add"
+msgstr "Add"
+
+msgctxt "#91158"
+msgid "Remove"
+msgstr "Remove"
+
+msgctxt "#91159"
+msgid "Replace"
+msgstr "Replace"
+
+msgctxt "#91160"
+msgid "Apply the options below to the active TorrServer now, without enabling automatic sync."
+msgstr "Apply the options below to the active TorrServer now, without enabling automatic sync."
+
+msgctxt "#91161"
+msgid "Could not add the torrent to TorrServer"
+msgstr "Could not add the torrent to TorrServer"
+
+msgctxt "#91164"
+msgid "Connection"
+msgstr "Connection"
+
+msgctxt "#91165"
+msgid "Daemon"
+msgstr "Daemon"

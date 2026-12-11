@@ -4,7 +4,6 @@ import xbmcgui
 
 from lib.api.jacktorr.jacktorr import TorrServerError
 from lib.utils.kodi.utils import (
-    JACKTORR_ADDON,
     execute_builtin,
     kodilog,
     notification,
@@ -16,13 +15,9 @@ from lib.utils.torrent.torrserver_init import get_torrserver_api
 
 def torrserver_add(params):
     """Add a magnet/URL or a .torrent file to TorrServer."""
-    if not JACKTORR_ADDON:
-        notification(translation(30253))
-        return
-
     api = get_torrserver_api()
     if api is None:
-        notification(translation(30253))
+        notification(translation(91161))
         return
 
     dialog = xbmcgui.Dialog()
@@ -48,7 +43,7 @@ def torrserver_add(params):
         return
     except Exception as e:
         kodilog(f"torrserver_add failed: {e}")
-        notification(str(e) or translation(30253))
+        notification(str(e) or translation(91161))
         return
 
     notification(translation(90360))

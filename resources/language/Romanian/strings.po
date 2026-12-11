@@ -5086,3 +5086,223 @@ msgstr "Parola pentru TorrServer extern"
 msgctxt "#91108"
 msgid "Use HTTPS for external TorrServer"
 msgstr "Folosește HTTPS pentru TorrServer extern"
+
+msgctxt "#91109"
+msgid "All Torrents"
+msgstr "Toate torrentele"
+
+msgctxt "#91110"
+msgid "Set poster"
+msgstr "Setează poster"
+
+msgctxt "#91111"
+msgid "Enter poster URL"
+msgstr "Introdu URL poster"
+
+msgctxt "#91112"
+msgid "Set category"
+msgstr "Setează categorie"
+
+msgctxt "#91113"
+msgid "Enter category"
+msgstr "Introdu categoria"
+
+msgctxt "#91114"
+msgid "Rutor search"
+msgstr "Căutare Rutor"
+
+msgctxt "#91115"
+msgid "Torznab search"
+msgstr "Căutare Torznab"
+
+msgctxt "#91116"
+msgid "New search"
+msgstr "Căutare nouă"
+
+msgctxt "#91117"
+msgid "Clear history"
+msgstr "Șterge istoricul"
+
+msgctxt "#91118"
+msgid "Search torrents"
+msgstr "Caută torrente"
+
+msgctxt "#91119"
+msgid "No results"
+msgstr "Niciun rezultat"
+
+msgctxt "#91120"
+msgid "Apply settings to TorrServer"
+msgstr "Aplică setările la TorrServer"
+
+msgctxt "#91121"
+msgid "Could not apply TorrServer settings"
+msgstr "Nu s-au putut aplica setările TorrServer"
+
+msgctxt "#91122"
+msgid "TorrServer settings applied"
+msgstr "Setările TorrServer au fost aplicate"
+
+msgctxt "#91123"
+msgid "Could not load the TorrServer library"
+msgstr "Nu s-a putut încărca biblioteca TorrServer"
+
+msgctxt "#91124"
+msgid "Could not update the torrent"
+msgstr "Nu s-a putut actualiza torrentul"
+
+msgctxt "#91125"
+msgid "TorrServer search failed"
+msgstr "Căutarea în TorrServer a eșuat"
+
+msgctxt "#91126"
+msgid "No results (check that Rutor search is enabled in TorrServer)"
+msgstr "Niciun rezultat (verificați dacă funcția de căutare Rutor este activată în TorrServer)"
+
+msgctxt "#91127"
+msgid "No results (check that Torznab search is enabled in TorrServer)"
+msgstr "Niciun rezultat (verificați dacă funcția de căutare Torznab este activată în TorrServer)"
+
+msgctxt "#91128"
+msgid "Automatically sync daemon settings"
+msgstr "Sincronizează automat setările serverului"
+
+msgctxt "#91129"
+msgid "Apply the options below to the active TorrServer at startup and when they change."
+msgstr "Aplică opțiunile de mai jos la pornire și la modificare, pe serverul TorrServer activ."
+
+msgctxt "#91130"
+msgid "TorrServer daemon settings"
+msgstr "Setări server TorrServer"
+
+msgctxt "#91131"
+msgid "Cache size (MB)"
+msgstr "Mărime cache (MB)"
+
+msgctxt "#91132"
+msgid "ReaderReadAHead"
+msgstr "ReaderReadAHead"
+
+msgctxt "#91133"
+msgid "Preload Cache (%)"
+msgstr "Preîncărcare cache (%)"
+
+msgctxt "#91134"
+msgid "Enable IPv6"
+msgstr "Activează IPv6"
+
+msgctxt "#91135"
+msgid "Disable TCP"
+msgstr "Dezactivează TCP"
+
+msgctxt "#91136"
+msgid "Disable UTP"
+msgstr "Dezactivează UTP"
+
+msgctxt "#91137"
+msgid "Disable PEX"
+msgstr "Dezactivează PEX"
+
+msgctxt "#91138"
+msgid "Disable UPNP"
+msgstr "Dezactivează UPNP"
+
+msgctxt "#91139"
+msgid "Disable DHT"
+msgstr "Dezactivează DHT"
+
+msgctxt "#91140"
+msgid "Disable Upload"
+msgstr "Dezactivează Upload"
+
+msgctxt "#91141"
+msgid "Force Encrypt"
+msgstr "Forțează criptarea"
+
+msgctxt "#91142"
+msgid "RetrackersMode"
+msgstr "Mod retrackere"
+
+msgctxt "#91143"
+msgid "Max download rate (B/s)"
+msgstr "Rată maximă descărcare (B/s)"
+
+msgctxt "#91144"
+msgid "Max upload rate (B/s)"
+msgstr "Rată maximă încărcare (B/s)"
+
+msgctxt "#91145"
+msgid "Connections limit"
+msgstr "Limită conexiuni"
+
+msgctxt "#91146"
+msgid "Peers Listen Port"
+msgstr "Port de ascultare pentru peeri"
+
+msgctxt "#91147"
+msgid "DhtConnectionLimit"
+msgstr "Limită conexiuni DHT"
+
+msgctxt "#91148"
+msgid "TorrentDisconnectTimeout"
+msgstr "Timeout deconectare torrent"
+
+msgctxt "#91149"
+msgid "Use Disk"
+msgstr "Folosește discul"
+
+msgctxt "#91150"
+msgid "Download path"
+msgstr "Cale descărcare"
+
+msgctxt "#91151"
+msgid "RemoveCacheOnDrop"
+msgstr "Elimină cache-ul la abandonare"
+
+msgctxt "#91152"
+msgid "Enable Debug"
+msgstr "Activează depanarea"
+
+msgctxt "#91153"
+msgid "Enable DLNA"
+msgstr "Activează DLNA"
+
+msgctxt "#91154"
+msgid "Enable RutorSearch"
+msgstr "Activează RutorSearch"
+
+msgctxt "#91155"
+msgid "Enable Torznab Search"
+msgstr "Activează căutarea Torznab"
+
+msgctxt "#91156"
+msgid "Not add"
+msgstr "Nu adăuga"
+
+msgctxt "#91157"
+msgid "Add"
+msgstr "Adaugă"
+
+msgctxt "#91158"
+msgid "Remove"
+msgstr "Elimină"
+
+msgctxt "#91159"
+msgid "Replace"
+msgstr "Înlocuiește"
+
+msgctxt "#91160"
+msgid "Apply the options below to the active TorrServer now, without enabling automatic sync."
+msgstr "Aplică acum opțiunile de mai jos pe serverul TorrServer activ, fără a activa sincronizarea automată."
+
+msgctxt "#91161"
+msgid "Could not add the torrent to TorrServer"
+msgstr "Torrentul nu a putut fi adăugat în TorrServer"
+
+msgctxt "#91164"
+msgid "Connection"
+msgstr "Conexiune"
+
+msgctxt "#91165"
+msgid "Daemon"
+msgstr "Daemon"
