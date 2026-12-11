@@ -271,14 +271,18 @@ class TorrServer:
         return self._request("delete", url, **kwargs)
 
     def _request(self, method, url, *, notify_errors=True, **kwargs):
-        kwargs.setdefault("timeout", (5, 30))
+        # Bound only the connection attempt; a cold torrent may take long to
+        # send its first byte, so reads keep waiting as before.
+        kwargs.setdefault("timeout", (5, None))
         try:
             return self._session.request(method, self._base_url + url, auth=self._auth, **kwargs)
-        except (requests.ConnectionError, requests.Timeout) as exc:
-            # UI entry points report this once, after any retries. Background
-            # sync, cleanup and optional reads can handle it without a toast.
-            raise TorrServerUnavailableError(str(exc)) from exc
         except Exception as exc:
+            # An unreachable server gets the setup hint once, after any retries;
+            # a TLS problem with a reachable server keeps its own diagnostic.
+            if isinstance(
+                exc, (requests.ConnectionError, requests.ConnectTimeout)
+            ) and not isinstance(exc, requests.exceptions.SSLError):
+                raise TorrServerUnavailableError(str(exc)) from exc
             if notify_errors:
                 raise TorrServerError(str(exc)) from exc
             if not isinstance(exc, requests.RequestException):
