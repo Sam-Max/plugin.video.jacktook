@@ -216,124 +216,6 @@
                     <control type="toggle" />
                 </setting>
             </group>
-            <group id="torrserver_daemon" label="91130">
-                <setting id="torrserver_daemon_auto_sync" type="boolean" label="91128" help="91129">
-                    <default>false</default>
-                    <control type="toggle" />
-                </setting>
-                <setting id="torrserver_apply_settings_now" type="action" label="91120" help="91160">
-                    <data>RunPlugin(plugin://plugin.video.jacktook/?action=torrserver_apply_settings)</data>
-                    <control type="button" format="action"><close>false</close></control>
-                </setting>
-                <setting id="torrserver_daemon_CacheSize" type="integer" label="91131">
-                    <default>25</default>
-                    <control type="edit" format="integer" />
-                </setting>
-                <setting id="torrserver_daemon_ReaderReadAHead" type="integer" label="91132">
-                    <default>95</default>
-                    <control type="edit" format="integer" />
-                </setting>
-                <setting id="torrserver_daemon_PreloadCache" type="integer" label="91133">
-                    <default>50</default>
-                    <control type="edit" format="integer" />
-                </setting>
-                <setting id="torrserver_daemon_EnableIPv6" type="boolean" label="91134">
-                    <default>false</default>
-                    <control type="toggle" />
-                </setting>
-                <setting id="torrserver_daemon_DisableTCP" type="boolean" label="91135">
-                    <default>false</default>
-                    <control type="toggle" />
-                </setting>
-                <setting id="torrserver_daemon_DisableUTP" type="boolean" label="91136">
-                    <default>false</default>
-                    <control type="toggle" />
-                </setting>
-                <setting id="torrserver_daemon_DisablePEX" type="boolean" label="91137">
-                    <default>false</default>
-                    <control type="toggle" />
-                </setting>
-                <setting id="torrserver_daemon_DisableUPNP" type="boolean" label="91138">
-                    <default>false</default>
-                    <control type="toggle" />
-                </setting>
-                <setting id="torrserver_daemon_DisableDHT" type="boolean" label="91139">
-                    <default>false</default>
-                    <control type="toggle" />
-                </setting>
-                <setting id="torrserver_daemon_DisableUpload" type="boolean" label="91140">
-                    <default>false</default>
-                    <control type="toggle" />
-                </setting>
-                <setting id="torrserver_daemon_ForceEncrypt" type="boolean" label="91141">
-                    <default>false</default>
-                    <control type="toggle" />
-                </setting>
-                <setting id="torrserver_daemon_RetrackersMode" type="integer" label="91142">
-                    <default>1</default>
-                    <constraints>
-                        <options>
-                            <option label="91156">0</option>
-                            <option label="91157">1</option>
-                            <option label="91158">2</option>
-                            <option label="91159">3</option>
-                        </options>
-                    </constraints>
-                    <control type="spinner" format="integer" />
-                </setting>
-                <setting id="torrserver_daemon_DownloadRateLimit" type="integer" label="91143">
-                    <default>0</default>
-                    <control type="edit" format="integer" />
-                </setting>
-                <setting id="torrserver_daemon_UploadRateLimit" type="integer" label="91144">
-                    <default>0</default>
-                    <control type="edit" format="integer" />
-                </setting>
-                <setting id="torrserver_daemon_ConnectionsLimit" type="integer" label="91145">
-                    <default>40</default>
-                    <control type="edit" format="integer" />
-                </setting>
-                <setting id="torrserver_daemon_PeersListenPort" type="integer" label="91146">
-                    <default>0</default>
-                    <control type="edit" format="integer" />
-                </setting>
-                <setting id="torrserver_daemon_DhtConnectionLimit" type="integer" label="91147">
-                    <default>500</default>
-                    <control type="edit" format="integer" />
-                </setting>
-                <setting id="torrserver_daemon_TorrentDisconnectTimeout" type="integer" label="91148">
-                    <default>14</default>
-                    <control type="edit" format="integer" />
-                </setting>
-                <setting id="torrserver_daemon_UseDisk" type="boolean" label="91149">
-                    <default>false</default>
-                    <control type="toggle" />
-                </setting>
-                <setting id="torrserver_daemon_TorrentsSavePath" type="string" label="91150">
-                    <default>/opt/ts/torrents</default>
-                    <control type="edit" format="string" />
-                </setting>
-                <setting id="torrserver_daemon_RemoveCacheOnDrop" type="boolean" label="91151">
-                    <default>false</default>
-                    <control type="toggle" />
-                </setting>
-                <setting id="torrserver_daemon_EnableDebug" type="boolean" label="91152">
-                    <default>false</default>
-                    <control type="toggle" />
-                </setting>
-                <setting id="torrserver_daemon_EnableDLNA" type="boolean" label="91153">
-                    <default>false</default>
-                    <control type="toggle" />
-                </setting>
-                <setting id="torrserver_daemon_EnableRutorSearch" type="boolean" label="91154">
-                    <default>false</default>
-                    <control type="toggle" />
-                </setting>
-                <setting id="torrserver_daemon_EnableTorznabSearch" type="boolean" label="91155">
-                    <default>false</default>
-                    <control type="toggle" />
-                </setting>
-            </group>
             <group id="real_debrid" label="30152">
                 <setting id="real_debrid_enabled" type="boolean" label="30734" help="30837">
                     <default>false</default>
@@ -781,6 +663,126 @@
                             <condition operator="is" setting="debrid_expiration_enabled">true</condition>
                         </dependency>
                     </dependencies>
+                </setting>
+            </group>
+        </category>
+        <category id="torrserver_daemon_category" label="91130">
+            <group id="torrserver_daemon">
+                <setting id="torrserver_daemon_auto_sync" type="boolean" label="91128" help="91129">
+                    <default>false</default>
+                    <control type="toggle" />
+                </setting>
+                <setting id="torrserver_apply_settings_now" type="action" label="91120" help="91160">
+                    <data>RunPlugin(plugin://plugin.video.jacktook/?action=torrserver_apply_settings)</data>
+                    <control type="button" format="action"><close>false</close></control>
+                </setting>
+                <setting id="torrserver_daemon_CacheSize" type="integer" label="91131">
+                    <default>25</default>
+                    <control type="edit" format="integer" />
+                </setting>
+                <setting id="torrserver_daemon_ReaderReadAHead" type="integer" label="91132">
+                    <default>95</default>
+                    <control type="edit" format="integer" />
+                </setting>
+                <setting id="torrserver_daemon_PreloadCache" type="integer" label="91133">
+                    <default>50</default>
+                    <control type="edit" format="integer" />
+                </setting>
+                <setting id="torrserver_daemon_EnableIPv6" type="boolean" label="91134">
+                    <default>false</default>
+                    <control type="toggle" />
+                </setting>
+                <setting id="torrserver_daemon_DisableTCP" type="boolean" label="91135">
+                    <default>false</default>
+                    <control type="toggle" />
+                </setting>
+                <setting id="torrserver_daemon_DisableUTP" type="boolean" label="91136">
+                    <default>false</default>
+                    <control type="toggle" />
+                </setting>
+                <setting id="torrserver_daemon_DisablePEX" type="boolean" label="91137">
+                    <default>false</default>
+                    <control type="toggle" />
+                </setting>
+                <setting id="torrserver_daemon_DisableUPNP" type="boolean" label="91138">
+                    <default>false</default>
+                    <control type="toggle" />
+                </setting>
+                <setting id="torrserver_daemon_DisableDHT" type="boolean" label="91139">
+                    <default>false</default>
+                    <control type="toggle" />
+                </setting>
+                <setting id="torrserver_daemon_DisableUpload" type="boolean" label="91140">
+                    <default>false</default>
+                    <control type="toggle" />
+                </setting>
+                <setting id="torrserver_daemon_ForceEncrypt" type="boolean" label="91141">
+                    <default>false</default>
+                    <control type="toggle" />
+                </setting>
+                <setting id="torrserver_daemon_RetrackersMode" type="integer" label="91142">
+                    <default>1</default>
+                    <constraints>
+                        <options>
+                            <option label="91156">0</option>
+                            <option label="91157">1</option>
+                            <option label="91158">2</option>
+                            <option label="91159">3</option>
+                        </options>
+                    </constraints>
+                    <control type="spinner" format="integer" />
+                </setting>
+                <setting id="torrserver_daemon_DownloadRateLimit" type="integer" label="91143">
+                    <default>0</default>
+                    <control type="edit" format="integer" />
+                </setting>
+                <setting id="torrserver_daemon_UploadRateLimit" type="integer" label="91144">
+                    <default>0</default>
+                    <control type="edit" format="integer" />
+                </setting>
+                <setting id="torrserver_daemon_ConnectionsLimit" type="integer" label="91145">
+                    <default>40</default>
+                    <control type="edit" format="integer" />
+                </setting>
+                <setting id="torrserver_daemon_PeersListenPort" type="integer" label="91146">
+                    <default>0</default>
+                    <control type="edit" format="integer" />
+                </setting>
+                <setting id="torrserver_daemon_DhtConnectionLimit" type="integer" label="91147">
+                    <default>500</default>
+                    <control type="edit" format="integer" />
+                </setting>
+                <setting id="torrserver_daemon_TorrentDisconnectTimeout" type="integer" label="91148">
+                    <default>14</default>
+                    <control type="edit" format="integer" />
+                </setting>
+                <setting id="torrserver_daemon_UseDisk" type="boolean" label="91149">
+                    <default>false</default>
+                    <control type="toggle" />
+                </setting>
+                <setting id="torrserver_daemon_TorrentsSavePath" type="string" label="91150">
+                    <default>/opt/ts/torrents</default>
+                    <control type="edit" format="string" />
+                </setting>
+                <setting id="torrserver_daemon_RemoveCacheOnDrop" type="boolean" label="91151">
+                    <default>false</default>
+                    <control type="toggle" />
+                </setting>
+                <setting id="torrserver_daemon_EnableDebug" type="boolean" label="91152">
+                    <default>false</default>
+                    <control type="toggle" />
+                </setting>
+                <setting id="torrserver_daemon_EnableDLNA" type="boolean" label="91153">
+                    <default>false</default>
+                    <control type="toggle" />
+                </setting>
+                <setting id="torrserver_daemon_EnableRutorSearch" type="boolean" label="91154">
+                    <default>false</default>
+                    <control type="toggle" />
+                </setting>
+                <setting id="torrserver_daemon_EnableTorznabSearch" type="boolean" label="91155">
+                    <default>false</default>
+                    <control type="toggle" />
                 </setting>
             </group>
         </category>

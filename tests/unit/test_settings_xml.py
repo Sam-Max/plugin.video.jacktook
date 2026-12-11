@@ -371,3 +371,14 @@ def test_shared_addon_timeout_lives_in_addon_requests_group():
     assert (
         tree.find(".//group[@id='stremio_search_behavior']/setting[@id='stremio_timeout']") is None
     )
+
+
+def test_torrserver_daemon_options_have_their_own_category():
+    root = ET.parse(SETTINGS_XML).getroot()
+    category = root.find(".//category[@id='torrserver_daemon_category']")
+    assert category is not None
+    assert _english_label(category.get("label")) == "TorrServer daemon settings"
+    assert [group.get("id") for group in category.findall("group")] == ["torrserver_daemon"]
+    services = root.find(".//category[@id='services_category']")
+    assert services.find("group[@id='torrserver_daemon']") is None
+    assert services.find("group[@id='torrserver']") is not None
