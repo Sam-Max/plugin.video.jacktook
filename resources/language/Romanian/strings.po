@@ -5050,3 +5050,39 @@ msgstr "Timpul maxim de așteptare pentru fiecare cerere către un addon. Se apl
 msgctxt "#91083"
 msgid "This backup was created by an unsupported Jacktook version and was not restored."
 msgstr "Această copie a fost creată de o versiune Jacktook neacceptată și nu a fost restaurată."
+
+msgctxt "#91100"
+msgid "TorrServer"
+msgstr "TorrServer"
+
+msgctxt "#91101"
+msgid "Use built-in TorrServer"
+msgstr "Folosește TorrServer integrat"
+
+msgctxt "#91102"
+msgid "Built-in TorrServer port"
+msgstr "Portul TorrServer integrat"
+
+msgctxt "#91103"
+msgid "Allow LAN access to built-in TorrServer"
+msgstr "Permite accesul din rețeaua locală la TorrServer integrat"
+
+msgctxt "#91104"
+msgid "External TorrServer host"
+msgstr "Gazda TorrServer extern"
+
+msgctxt "#91105"
+msgid "External TorrServer port"
+msgstr "Portul TorrServer extern"
+
+msgctxt "#91106"
+msgid "External TorrServer username"
+msgstr "Numele de utilizator pentru TorrServer extern"
+
+msgctxt "#91107"
+msgid "External TorrServer password"
+msgstr "Parola pentru TorrServer extern"
+
+msgctxt "#91108"
+msgid "Use HTTPS for external TorrServer"
+msgstr "Folosește HTTPS pentru TorrServer extern"

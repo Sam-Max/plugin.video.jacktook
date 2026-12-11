@@ -259,6 +259,39 @@ def test_sources_groups_keep_each_provider_contiguous():
     ]
 
 
+
+def test_torrserver_settings_are_opt_in_and_lan_is_android_only():
+    group = ET.parse(SETTINGS_XML).find(".//group[@id='torrserver']")
+    settings = {setting.get("id"): setting for setting in group.findall("setting")}
+    assert {key: setting.findtext("default") for key, setting in settings.items()} == {
+        "builtin_torrserver": "false",
+        "builtin_torrserver_port": "5665",
+        "builtin_torrserver_lan": "false",
+        "torrserver_host": "127.0.0.1",
+        "torrserver_port": "5665",
+        "torrserver_login": "",
+        "torrserver_password": "",
+        "torrserver_ssl": "false",
+        "torrserver_jacktorr_migrated": "false",
+    }
+    lan_dependencies = settings["builtin_torrserver_lan"].find("dependencies")
+    visible = lan_dependencies.find("dependency[@type='visible']/condition")
+    assert visible.attrib == {"on": "property", "name": "InfoBool"}
+    assert visible.text == "System.Platform.Android"
+    enabled = lan_dependencies.find("dependency[@type='enable']/condition")
+    assert enabled.attrib == {"operator": "is", "setting": "builtin_torrserver"}
+    assert enabled.text == "true"
+    assert settings["torrserver_password"].findtext("control/hidden") == "true"
+    assert settings["torrserver_jacktorr_migrated"].findtext("visible") == "false"
+
+
+def test_torrserver_settings_strings_exist_in_every_catalogue():
+    for catalogue in ENGLISH_STRINGS.parent.parent.glob("*/strings.po"):
+        content = catalogue.read_text(encoding="utf-8")
+        for string_id in range(91100, 91109):
+            assert content.count(f'msgctxt "#{string_id}"') == 1, catalogue
+
+
 def test_sources_group_labels_are_consistent():
     tree = ET.parse(SETTINGS_XML)
     category = tree.find(".//category[@id='sources_category']")

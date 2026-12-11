@@ -5052,3 +5052,39 @@ msgstr "Maximum time to wait for each addon request. Applies to Stremio and Nuvi
 msgctxt "#91083"
 msgid "This backup was created by an unsupported Jacktook version and was not restored."
 msgstr "This backup was created by an unsupported Jacktook version and was not restored."
+
+msgctxt "#91100"
+msgid "TorrServer"
+msgstr "TorrServer"
+
+msgctxt "#91101"
+msgid "Use built-in TorrServer"
+msgstr "Use built-in TorrServer"
+
+msgctxt "#91102"
+msgid "Built-in TorrServer port"
+msgstr "Built-in TorrServer port"
+
+msgctxt "#91103"
+msgid "Allow LAN access to built-in TorrServer"
+msgstr "Allow LAN access to built-in TorrServer"
+
+msgctxt "#91104"
+msgid "External TorrServer host"
+msgstr "External TorrServer host"
+
+msgctxt "#91105"
+msgid "External TorrServer port"
+msgstr "External TorrServer port"
+
+msgctxt "#91106"
+msgid "External TorrServer username"
+msgstr "External TorrServer username"
+
+msgctxt "#91107"
+msgid "External TorrServer password"
+msgstr "External TorrServer password"
+
+msgctxt "#91108"
+msgid "Use HTTPS for external TorrServer"
+msgstr "Use HTTPS for external TorrServer"

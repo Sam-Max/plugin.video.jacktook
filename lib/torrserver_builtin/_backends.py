@@ -114,6 +114,10 @@ class AndroidBackend:
         self.lib = None
 
 
+class LinuxChildExitError(RuntimeError):
+    """The owned Linux child died before completing startup."""
+
+
 class LinuxBackend:
     def __init__(self):
         self.process = None
@@ -151,14 +155,17 @@ class LinuxBackend:
     def check_child(self):
         code = self.process.poll()
         if code is not None:
-            raise RuntimeError(f"Linux TorrServer exited during startup ({code})")
+            raise LinuxChildExitError(f"Linux TorrServer exited during startup ({code})")
 
     def is_running(self):
         return self.process.poll() is None
 
     def stop(self):
-        if self.process.poll() is None:
-            self.process.terminate()
+        if self.process.poll() is not None:
+            # poll() has already reaped the child; just release ownership.
+            self.process = None
+            return
+        self.process.terminate()
         try:
             self.process.wait(timeout=5)
         except subprocess.TimeoutExpired:

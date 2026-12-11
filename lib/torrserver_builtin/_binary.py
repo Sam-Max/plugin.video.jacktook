@@ -12,6 +12,8 @@ from pathlib import Path
 
 from lib.utils.kodi import utils as kodi
 
+ANDROID_MAX_DOWNLOAD_BYTES = 128 * 1024 * 1024
+
 
 def _check_abort(abort_requested):
     if abort_requested():
@@ -79,8 +81,12 @@ def _temporary(directory):
         os.close(fd)
         yield path
     finally:
-        with suppress(FileNotFoundError):
-            path.unlink()
+        _remove_staging(path)
+
+
+def _remove_staging(path):
+    with suppress(FileNotFoundError):
+        path.unlink()
 
 
 def _download(path, url, size, timeout, abort_requested):
@@ -93,22 +99,28 @@ def _download(path, url, size, timeout, abort_requested):
         if time.monotonic() >= deadline:
             raise TimeoutError("download timed out")
 
-    check_deadline()
-    received = 0
-    with requests.get(url, stream=True, timeout=(5, 5)) as response:
+    try:
         check_deadline()
-        if response.status_code != 200:
-            raise OSError(f"HTTP {response.status_code}")
-        with path.open("wb") as out:
-            for chunk in response.iter_content(chunk_size=256 * 1024):
-                check_deadline()
-                received += len(chunk)
-                if size is not None and received > size:
-                    raise ValueError("download exceeds the pinned size")
-                out.write(chunk)
-        check_deadline()
-    if size is not None and received != size:
-        raise ValueError("download does not match the pinned size")
+        received = 0
+        with requests.get(url, stream=True, timeout=(5, 5)) as response:
+            check_deadline()
+            if response.status_code != 200:
+                raise OSError(f"HTTP {response.status_code}")
+            with path.open("wb") as out:
+                for chunk in response.iter_content(chunk_size=256 * 1024):
+                    check_deadline()
+                    received += len(chunk)
+                    if size is not None and received > size:
+                        raise ValueError("download exceeds the pinned size")
+                    if size is None and received > ANDROID_MAX_DOWNLOAD_BYTES:
+                        raise ValueError("download exceeds the Android size limit")
+                    out.write(chunk)
+            check_deadline()
+        if size is not None and received != size:
+            raise ValueError("download does not match the pinned size")
+    except BaseException:
+        _remove_staging(path)
+        raise
 
 
 def prepare_binary(key, target, data_dir, abort_requested):

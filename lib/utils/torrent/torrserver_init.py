@@ -1,25 +1,15 @@
+from functools import lru_cache
+
 from lib.api.jacktorr.jacktorr import TorrServer
-from lib.utils.general.utils import (
-    get_password,
-    get_port,
-    get_service_host,
-    get_username,
-    ssl_enabled,
-)
-from lib.utils.kodi.utils import JACKTORR_ADDON
-
-_torrserver_api = None
+from lib.utils.general.utils import get_torrserver_connection
 
 
-def get_torrserver_api():
-    global _torrserver_api
+@lru_cache(maxsize=1)
+def _client(host: str, port: str, username: str, password: str, ssl: bool) -> TorrServer:
+    return TorrServer(host, port, username, password, ssl)
 
-    if _torrserver_api is None and JACKTORR_ADDON:
-        _torrserver_api = TorrServer(
-            get_service_host(),
-            get_port(),
-            get_username(),
-            get_password(),
-            ssl_enabled(),
-        )
-    return _torrserver_api
+
+def get_torrserver_api() -> TorrServer:
+    # Plugin invocations may share this module. Read the current Kodi settings
+    # rather than caching the first configured endpoint for the process lifetime.
+    return _client(*get_torrserver_connection())

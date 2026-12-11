@@ -21,6 +21,7 @@ from lib.clients.stremio.constants import (
 from lib.db.cached import cache
 from lib.db.pickle_db import PickleDatabase
 from lib.utils.general.utils import (
+    JACKTORR_MIGRATED_SETTING,
     clear_all_cache,
     clear_debrid_cache,
     clear_mdblist_cache,
@@ -80,12 +81,14 @@ SENSITIVE_SETTING_IDS = {
     "nuvio_refresh_token",
     "nuvio_expires_at",
     "webdav_password",
+    "torrserver_password",
 }
 
 IDENTITY_SETTING_IDS = {
     "stremio_email",
     "easynews_user",
     "webdav_username",
+    "torrserver_login",
     "real_debrid_user",
     "alldebrid_user",
     "torbox_user",
@@ -189,6 +192,8 @@ def build_backup_payload(strip_sensitive=False, settings_xml_path=SETTINGS_XML_P
     schema = _load_settings_schema(settings_xml_path)
     settings_payload = {}
     for setting_id in schema:
+        if setting_id == JACKTORR_MIGRATED_SETTING:
+            continue
         if strip_sensitive and setting_id in SCRUBBED_SETTING_IDS:
             continue
         settings_payload[setting_id] = ADDON.getSetting(setting_id)
@@ -297,7 +302,7 @@ def apply_backup_payload(payload, settings_xml_path=SETTINGS_XML_PATH):
     strip_sensitive = bool(payload.get("strip_sensitive"))
 
     for setting_id, value in settings_payload.items():
-        if setting_id not in schema:
+        if setting_id == JACKTORR_MIGRATED_SETTING or setting_id not in schema:
             continue
         set_setting(setting_id, _stringify_setting_value(value))
 
