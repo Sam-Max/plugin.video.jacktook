@@ -5086,3 +5086,11 @@ msgstr "Aplica ahora las opciones de abajo al TorrServer activo sin activar la s
 msgctxt "#91161"
 msgid "Could not add the torrent to TorrServer"
 msgstr "No se pudo añadir el torrent a TorrServer"
+
+msgctxt "#91164"
+msgid "Connection"
+msgstr "Conexión"
+
+msgctxt "#91165"
+msgid "Daemon"
+msgstr "Daemon"

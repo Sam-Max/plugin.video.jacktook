@@ -5298,3 +5298,11 @@ msgstr "Aplică acum opțiunile de mai jos pe serverul TorrServer activ, fără 
 msgctxt "#91161"
 msgid "Could not add the torrent to TorrServer"
 msgstr "Torrentul nu a putut fi adăugat în TorrServer"
+
+msgctxt "#91164"
+msgid "Connection"
+msgstr "Conexiune"
+
+msgctxt "#91165"
+msgid "Daemon"
+msgstr "Daemon"

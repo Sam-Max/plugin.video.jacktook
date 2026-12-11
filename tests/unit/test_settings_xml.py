@@ -373,12 +373,14 @@ def test_shared_addon_timeout_lives_in_addon_requests_group():
     )
 
 
-def test_torrserver_daemon_options_have_their_own_category():
+def test_torrserver_settings_have_their_own_category():
     root = ET.parse(SETTINGS_XML).getroot()
-    category = root.find(".//category[@id='torrserver_daemon_category']")
+    category = root.find(".//category[@id='torrserver_category']")
     assert category is not None
-    assert _english_label(category.get("label")) == "TorrServer daemon settings"
-    assert [group.get("id") for group in category.findall("group")] == ["torrserver_daemon"]
+    assert _english_label(category.get("label")) == "TorrServer"
+    groups = category.findall("group")
+    assert [group.get("id") for group in groups] == ["torrserver", "torrserver_daemon"]
+    assert [_english_label(group.get("label")) for group in groups] == ["Connection", "Daemon"]
     services = root.find(".//category[@id='services_category']")
+    assert services.find("group[@id='torrserver']") is None
     assert services.find("group[@id='torrserver_daemon']") is None
-    assert services.find("group[@id='torrserver']") is not None

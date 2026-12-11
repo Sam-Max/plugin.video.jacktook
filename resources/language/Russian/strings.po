@@ -5073,3 +5073,11 @@ msgstr "Применить параметры ниже к активному Tor
 msgctxt "#91161"
 msgid "Could not add the torrent to TorrServer"
 msgstr "Не удалось добавить торрент в TorrServer"
+
+msgctxt "#91164"
+msgid "Connection"
+msgstr "Подключение"
+
+msgctxt "#91165"
+msgid "Daemon"
+msgstr "Демон"
