@@ -1,6 +1,6 @@
 import os
 from threading import Lock, Thread
-from time import time
+from time import monotonic, time
 
 import xbmc
 import xbmcaddon
@@ -32,6 +32,7 @@ from lib.utils.kodi.utils import (
     get_property_no_fallback,
     get_setting,
     kodilog,
+    notification,
     set_property_no_fallback,
     set_setting,
     translatePath,
@@ -40,6 +41,11 @@ from lib.utils.kodi.utils import (
 
 first_run_update_prop = "jacktook.first_run_update"
 pause_services_prop = PAUSE_SERVICES_PROP
+
+_BUILTIN_ECHO_INTERVAL = 5
+_BUILTIN_STABLE_AFTER = 60
+_BUILTIN_CRASH_LIMIT = 4
+_BUILTIN_MAX_RETRY_DELAY = 4
 
 
 class CheckKodiVersion:
@@ -232,21 +238,30 @@ class JacktookMOnitor(xbmc.Monitor):
         self._builtin_lock = Lock()
         self._builtin = None
         self._builtin_endpoint = None
-        self._builtin_failed_port = None
+        self._builtin_desired_endpoint = None
+        self._builtin_failed = False
+        self._builtin_crashes = 0
+        self._builtin_retry_at = 0.0
+        self._builtin_ready_at = 0.0
+        self._builtin_probe_at = 0.0
 
     def run(self):
         try:
             migrate_jacktorr_connection()
-        except RuntimeError as error:
+        except Exception as error:
             kodilog(f"JackTorr connection migration failed: {error}", level=xbmc.LOGERROR)
         self.startServices()
         try:
             # Linux's parent-death signal follows the thread that started the
-            # child. Reconcile here, never from a settings callback or a
-            # temporary worker. The launcher checks Kodi abort during startup.
+            # child. Reconcile here, never from a settings callback or worker.
             while not self.abortRequested():
-                with self._builtin_lock:
-                    self._sync_builtin_torrserver()
+                try:
+                    with self._builtin_lock:
+                        self._sync_builtin_torrserver()
+                except Exception as error:
+                    kodilog(
+                        f"Built-in TorrServer reconciliation failed: {error}", level=xbmc.LOGERROR
+                    )
                 if self.abortRequested() or self.waitForAbort(1):
                     break
         finally:
@@ -264,50 +279,115 @@ class JacktookMOnitor(xbmc.Monitor):
         self._builtin = None
         self._builtin_endpoint = None
 
-    def _sync_builtin_torrserver(self):
-        platform = platform_key()
+    def _desired_builtin_endpoint(self, platform):
         if platform is None or not builtin_torrserver_enabled():
-            self._builtin_failed_port = None
-            self._stop_builtin_torrserver()
-            return
-
-        port = get_builtin_torrserver_port()
+            return None
         lan = (
             platform in {"android_arm", "android_arm64"}
             and ADDON.getSetting("builtin_torrserver_lan") == "true"
         )
-        endpoint = (port, lan)
-        if self._builtin_failed_port != port:
-            self._builtin_failed_port = None
+        return get_builtin_torrserver_port(), lan
 
-        if self._builtin is not None and (
-            self._builtin_endpoint != endpoint or self._builtin.owned_process_exited
-        ):
-            self._stop_builtin_torrserver()
-        if self._builtin is not None or self._builtin_failed_port == port:
+    def _record_builtin_crash(self):
+        self._builtin_crashes += 1
+        if self._builtin_crashes >= _BUILTIN_CRASH_LIMIT:
+            self._builtin_failed = True
+            message = "Built-in TorrServer: Linux child repeatedly exited"
+            kodilog(message, level=xbmc.LOGERROR)
+            notification(message)
             return
+        delay = min(2 ** (self._builtin_crashes - 1), _BUILTIN_MAX_RETRY_DELAY)
+        self._builtin_retry_at = monotonic() + delay
+        kodilog(f"Built-in TorrServer: Linux child exited; retrying in {delay}s")
+
+    def _sync_builtin_torrserver(self):
+        platform = platform_key()
+        endpoint = self._desired_builtin_endpoint(platform)
+        if endpoint != self._builtin_desired_endpoint:
+            self._builtin_desired_endpoint = endpoint
+            self._builtin_failed = False
+            self._builtin_crashes = 0
+            self._builtin_retry_at = 0.0
+
+        if endpoint is None or self._builtin_endpoint != endpoint:
+            self._stop_builtin_torrserver()
+        if endpoint is None:
+            return
+
+        now = monotonic()
+        server = self._builtin
+        if server is not None and self._builtin_endpoint == endpoint:
+            if server.started_by_us:
+                if server.owned_process_exited:
+                    self._stop_builtin_torrserver()
+                    if self._builtin is None and not self._builtin_failed:
+                        self._record_builtin_crash()
+                elif now - self._builtin_ready_at >= _BUILTIN_STABLE_AFTER:
+                    self._builtin_crashes = 0
+            elif now >= self._builtin_probe_at:
+                self._builtin_probe_at = now + _BUILTIN_ECHO_INTERVAL
+                if not server.is_running():
+                    self._stop_builtin_torrserver()
+
+        if self._builtin is not None or self._builtin_failed or now < self._builtin_retry_at:
+            return
+        self._start_builtin_torrserver(platform, endpoint)
+
+    def _start_builtin_torrserver(self, platform, endpoint):
+        port, lan = endpoint
+        cancelled = False
+        child_exited = False
+
+        def abort_start():
+            # Read settings directly; do not rely on the Kodi callback being
+            # dispatched while this thread is busy downloading or probing.
+            nonlocal cancelled
+            cancelled = (
+                cancelled or self.abortRequested()
+                or self._desired_builtin_endpoint(platform) != endpoint
+            )
+            return cancelled
+
+        def on_linux_exit():
+            nonlocal child_exited
+            child_exited = True
 
         data_dir = os.path.join(ADDON_PROFILE_PATH, "torrserver")
         try:
             server = BuiltinTorrServer(
-                port=port,
+                port=int(port),
                 data_dir=data_dir,
                 log_path=os.path.join(data_dir, "torrserver.log"),
                 lan=lan,
-                abort_requested=self.abortRequested,
+                abort_requested=abort_start,
+                on_linux_exit=on_linux_exit,
             )
         except ValueError as error:
-            self._builtin_failed_port = port
+            self._builtin_failed = True
             kodilog(f"Built-in TorrServer: {error}", level=xbmc.LOGERROR)
             return
 
-        ready = server.start()
-        if ready or server.started_by_us:
-            # Android may still own a server after failing its readiness check.
-            self._builtin = server
-            self._builtin_endpoint = endpoint
-        if not ready:
-            self._builtin_failed_port = port
+        ready = False
+        try:
+            ready = server.start()
+        finally:
+            if ready or server.started_by_us:
+                # A failed start must not orphan a server that was launched.
+                self._builtin = server
+                self._builtin_endpoint = endpoint
+        if abort_start():
+            if self._builtin is server:
+                self._stop_builtin_torrserver()
+            return
+        if ready:
+            self._builtin_ready_at = monotonic()
+            self._builtin_probe_at = self._builtin_ready_at + _BUILTIN_ECHO_INTERVAL
+            if not server.started_by_us:
+                self._builtin_crashes = 0
+        elif child_exited:
+            self._record_builtin_crash()
+        else:
+            self._builtin_failed = True
 
     def startServices(self):
         set_setting("addon_version", ADDON_VERSION)

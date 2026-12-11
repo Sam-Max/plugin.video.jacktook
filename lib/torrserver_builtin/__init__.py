@@ -6,7 +6,7 @@ from typing import Callable, Optional, Union
 
 from lib.utils.kodi import utils as kodi
 
-from ._backends import AndroidBackend, LinuxBackend, echo_ok, platform_key
+from ._backends import AndroidBackend, LinuxBackend, LinuxChildExitError, echo_ok, platform_key
 from ._binary import prepare_binary
 
 __all__ = ["BuiltinTorrServer", "platform_key"]
@@ -19,6 +19,8 @@ class BuiltinTorrServer:
     native paths inside Jacktook's addon profile. LAN binding is supported on
     Android only; Linux always binds to loopback. A failed Android readiness
     check may still leave an owned server: keep the instance and call ``stop``.
+    ``on_linux_exit`` lets a caller handle early Linux child exits instead of
+    having the launcher notify for each individual exit.
     """
 
     def __init__(
@@ -28,11 +30,13 @@ class BuiltinTorrServer:
         log_path: Union[str, Path],
         lan: bool = False,
         abort_requested: Optional[Callable[[], bool]] = None,
+        on_linux_exit: Optional[Callable[[], None]] = None,
     ) -> None:
         self.port = int(port)
         self.data_dir = Path(data_dir)
         self.log_path = Path(log_path)
         self._abort_requested = abort_requested or (lambda: False)
+        self._on_linux_exit = on_linux_exit
         self._platform = platform_key()
         if self._platform == "linux_x64":
             self._backend = LinuxBackend()
@@ -92,8 +96,22 @@ class BuiltinTorrServer:
                 backend.check_port(self.port)
             data_dir.mkdir(parents=True, exist_ok=True)
             log_path.parent.mkdir(parents=True, exist_ok=True)
+            if self._abort_requested():
+                raise InterruptedError("startup aborted")
             backend.launch(target, digest, self.port, data_dir, log_path)
             return self._wait_ready(timeout, linux)
+        except LinuxChildExitError as exc:
+            self.stop()
+            message = f"Built-in TorrServer: {exc}"
+            kodi.kodilog(f"Error: {message}")
+            if not self._abort_requested():
+                # The service batches child exits into a single notification
+                # after its retry budget; standalone callers still hear both.
+                if self._on_linux_exit is None:
+                    kodi.notification(message)
+                else:
+                    self._on_linux_exit()
+            return False
         except InterruptedError:
             kodi.kodilog("Built-in TorrServer: startup aborted")
         except Exception as exc:
@@ -117,12 +135,14 @@ class BuiltinTorrServer:
             if linux:
                 self._backend.check_child()
             remaining = deadline - time.monotonic()
-            if remaining > 0 and echo_ok(self.port, min(0.5, remaining)):
+            if remaining > 0:
+                ready = echo_ok(self.port, min(0.5, remaining))
                 if self._abort_requested():
                     break
-                if linux:
-                    self._backend.check_child()
-                return True
+                if ready:
+                    if linux:
+                        self._backend.check_child()
+                    return True
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError(f"server did not become ready within {timeout}s")
