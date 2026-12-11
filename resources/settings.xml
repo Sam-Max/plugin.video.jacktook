@@ -148,6 +148,74 @@
                     <control type="spinner" format="string" />
                 </setting>
             </group>
+            <group id="torrserver" label="91100">
+                <setting id="builtin_torrserver" type="boolean" label="91101">
+                    <default>false</default>
+                    <control type="toggle" />
+                </setting>
+                <setting id="builtin_torrserver_port" type="integer" label="91102">
+                    <default>5665</default>
+                    <constraints>
+                        <minimum>1</minimum>
+                        <maximum>65535</maximum>
+                    </constraints>
+                    <control type="edit" format="integer" />
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition operator="is" setting="builtin_torrserver">true</condition>
+                        </dependency>
+                    </dependencies>
+                </setting>
+                <setting id="builtin_torrserver_lan" type="boolean" label="91103">
+                    <default>false</default>
+                    <control type="toggle" />
+                    <dependencies>
+                        <dependency type="visible">
+                            <condition on="property" name="InfoBool">System.Platform.Android</condition>
+                        </dependency>
+                        <dependency type="enable">
+                            <condition operator="is" setting="builtin_torrserver">true</condition>
+                        </dependency>
+                    </dependencies>
+                </setting>
+                <setting id="torrserver_host" type="string" label="91104">
+                    <default>127.0.0.1</default>
+                    <control type="edit" format="string" />
+                </setting>
+                <setting id="torrserver_port" type="integer" label="91105">
+                    <default>5665</default>
+                    <constraints>
+                        <minimum>1</minimum>
+                        <maximum>65535</maximum>
+                    </constraints>
+                    <control type="edit" format="integer" />
+                </setting>
+                <setting id="torrserver_login" type="string" label="91106">
+                    <default />
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <control type="edit" format="string" />
+                </setting>
+                <setting id="torrserver_password" type="string" label="91107">
+                    <default />
+                    <constraints>
+                        <allowempty>true</allowempty>
+                    </constraints>
+                    <control type="edit" format="string">
+                        <hidden>true</hidden>
+                    </control>
+                </setting>
+                <setting id="torrserver_ssl" type="boolean" label="91108">
+                    <default>false</default>
+                    <control type="toggle" />
+                </setting>
+                <setting id="torrserver_jacktorr_migrated" type="boolean">
+                    <visible>false</visible>
+                    <default>false</default>
+                    <control type="toggle" />
+                </setting>
+            </group>
             <group id="real_debrid" label="30152">
                 <setting id="real_debrid_enabled" type="boolean" label="30734" help="30837">
                     <default>false</default>

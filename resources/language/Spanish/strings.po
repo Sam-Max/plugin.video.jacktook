@@ -4838,3 +4838,39 @@ msgstr "Tiempo máximo de espera para cada solicitud a un addon. Se aplica a los
 msgctxt "#91083"
 msgid "This backup was created by an unsupported Jacktook version and was not restored."
 msgstr "Esta copia fue creada por una versión de Jacktook no compatible y no se restauró."
+
+msgctxt "#91100"
+msgid "TorrServer"
+msgstr "TorrServer"
+
+msgctxt "#91101"
+msgid "Use built-in TorrServer"
+msgstr "Usar TorrServer integrado"
+
+msgctxt "#91102"
+msgid "Built-in TorrServer port"
+msgstr "Puerto de TorrServer integrado"
+
+msgctxt "#91103"
+msgid "Allow LAN access to built-in TorrServer"
+msgstr "Permitir el acceso desde la red local a TorrServer integrado"
+
+msgctxt "#91104"
+msgid "External TorrServer host"
+msgstr "Servidor TorrServer externo"
+
+msgctxt "#91105"
+msgid "External TorrServer port"
+msgstr "Puerto de TorrServer externo"
+
+msgctxt "#91106"
+msgid "External TorrServer username"
+msgstr "Usuario de TorrServer externo"
+
+msgctxt "#91107"
+msgid "External TorrServer password"
+msgstr "Contraseña de TorrServer externo"
+
+msgctxt "#91108"
+msgid "Use HTTPS for external TorrServer"
+msgstr "Usar HTTPS para TorrServer externo"

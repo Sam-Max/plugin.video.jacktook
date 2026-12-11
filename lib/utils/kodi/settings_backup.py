@@ -80,12 +80,14 @@ SENSITIVE_SETTING_IDS = {
     "nuvio_refresh_token",
     "nuvio_expires_at",
     "webdav_password",
+    "torrserver_password",
 }
 
 IDENTITY_SETTING_IDS = {
     "stremio_email",
     "easynews_user",
     "webdav_username",
+    "torrserver_login",
     "real_debrid_user",
     "alldebrid_user",
     "torbox_user",

@@ -12,6 +12,8 @@ from pathlib import Path
 
 from lib.utils.kodi import utils as kodi
 
+ANDROID_MAX_DOWNLOAD_BYTES = 128 * 1024 * 1024
+
 
 def _check_abort(abort_requested):
     if abort_requested():
@@ -105,6 +107,8 @@ def _download(path, url, size, timeout, abort_requested):
                 received += len(chunk)
                 if size is not None and received > size:
                     raise ValueError("download exceeds the pinned size")
+                if size is None and received > ANDROID_MAX_DOWNLOAD_BYTES:
+                    raise ValueError("download exceeds the Android size limit")
                 out.write(chunk)
         check_deadline()
     if size is not None and received != size:

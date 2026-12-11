@@ -2,16 +2,14 @@ import contextlib
 import hashlib
 import json
 import os
-import platform
 import re
-import sys
 import unicodedata
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 from enum import Enum
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 from urllib.parse import unquote
 from zipfile import ZipFile
 
@@ -41,6 +39,7 @@ from lib.db.pickle_db import PickleDatabase
 from lib.gui.qr_progress_dialog import QRProgressDialog
 from lib.utils.debrid.qrcode_utils import make_qrcode
 from lib.utils.general.processors import PostProcessBuilder, PreProcessBuilder
+from lib.utils.kodi import utils as kodi
 from lib.utils.kodi.settings import get_cache_expiration, is_cache_enabled
 from lib.utils.kodi.utils import (
     ADDON_PATH,
@@ -54,7 +53,6 @@ from lib.utils.kodi.utils import (
     copy2clip,
     dialog_text,
     get_addon_handle,
-    get_jacktorr_setting,
     get_setting,
     get_setting_fresh,
     kodilog,
@@ -1700,61 +1698,85 @@ def get_state_string(state):
     return translation(30660)
 
 
-JACKTORR_BUILTIN_PLATFORMS = ("android_arm", "android_arm64", "linux_x64")
+_JACKTORR_CONNECTION_SETTINGS = {
+    "service_host": "torrserver_host",
+    "service_port": "torrserver_port",
+    "service_login": "torrserver_login",
+    "service_password": "torrserver_password",
+    "ssl_connection": "torrserver_ssl",
+}
+_JACKTORR_MIGRATED = "torrserver_jacktorr_migrated"
 
 
-def jacktorr_builtin_torrserver_active():
-    """Mirror JackTorr's rule for its built-in TorrServer.
+def migrate_jacktorr_connection() -> None:
+    """Import the legacy external endpoint without touching the built-in toggle."""
+    source = kodi.JACKTORR_ADDON
+    if source is None or kodi.ADDON.getSetting(_JACKTORR_MIGRATED) == "true":
+        return
 
-    While it is active, JackTorr ignores its stored host, SSL and credentials
-    and talks to the server it runs on 127.0.0.1, so Jacktook must do the same.
-    One toggle, ``builtin_torrserver``, serves every platform; the
-    ``builtin_torrserver_platform`` select overrides detection ("Auto" or any
-    unknown value detects). Older JackTorr versions without that select only
-    ran the server on Android, so Linux needs the select to exist.
-    """
-    if not get_jacktorr_setting("builtin_torrserver"):
-        return False
-    choice = get_jacktorr_setting("builtin_torrserver_platform")
-    if choice in JACKTORR_BUILTIN_PLATFORMS:
-        return True
-    machine = platform.machine().lower()
-    if "ANDROID_STORAGE" in os.environ:
-        return "arm" in machine or "aarch" in machine
-    return bool(
-        choice
-        and platform.system().lower() == "linux"
-        and machine in ("x86_64", "amd64")
-        and sys.maxsize > 2**32
+    # Read the raw values: `get_setting` normalizes literal "true"/"false",
+    # which are valid login and password strings.
+    values = {
+        target: source.getSetting(key) for key, target in _JACKTORR_CONNECTION_SETTINGS.items()
+    }
+    for key, value in values.items():
+        kodi.set_setting(key, value)
+    kodi.set_setting(_JACKTORR_MIGRATED, "true")
+
+
+def builtin_torrserver_enabled() -> bool:
+    return kodi.ADDON.getSetting("builtin_torrserver") == "true"
+
+
+def get_builtin_torrserver_port() -> str:
+    return kodi.ADDON.getSetting("builtin_torrserver_port") or "5665"
+
+
+def builtin_torrserver_active() -> bool:
+    from lib.torrserver_builtin import platform_key
+
+    return builtin_torrserver_enabled() and platform_key() is not None
+
+
+class TorrServerConnection(NamedTuple):
+    host: str
+    port: str
+    username: str
+    password: str
+    ssl: bool
+
+
+def get_torrserver_connection() -> TorrServerConnection:
+    """Choose one mode for the whole endpoint, even during settings changes."""
+    if builtin_torrserver_active():
+        return TorrServerConnection("127.0.0.1", get_builtin_torrserver_port(), "", "", False)
+    return TorrServerConnection(
+        kodi.ADDON.getSetting("torrserver_host") or "127.0.0.1",
+        kodi.ADDON.getSetting("torrserver_port") or "5665",
+        kodi.ADDON.getSetting("torrserver_login"),
+        kodi.ADDON.getSetting("torrserver_password"),
+        kodi.ADDON.getSetting("torrserver_ssl") == "true",
     )
 
 
-def get_service_host():
-    if jacktorr_builtin_torrserver_active():
-        return "127.0.0.1"
-    return get_jacktorr_setting("service_host")
+def get_service_host() -> str:
+    return get_torrserver_connection().host
 
 
-def get_username():
-    if jacktorr_builtin_torrserver_active():
-        return ""
-    return get_jacktorr_setting("service_login")
+def get_username() -> str:
+    return get_torrserver_connection().username
 
 
-def get_password():
-    if jacktorr_builtin_torrserver_active():
-        return ""
-    return get_jacktorr_setting("service_password")
+def get_password() -> str:
+    return get_torrserver_connection().password
 
 
-def ssl_enabled():
-    if jacktorr_builtin_torrserver_active():
-        return False
-    return bool(get_jacktorr_setting("ssl_connection"))
+def ssl_enabled() -> bool:
+    return get_torrserver_connection().ssl
 
 
-def get_port():
-    return get_jacktorr_setting("service_port")
+def get_port() -> str:
+    return get_torrserver_connection().port
 
 
 def unicode_flag_to_country_code(unicode_flag):

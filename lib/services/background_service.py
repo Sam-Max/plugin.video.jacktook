@@ -1,5 +1,5 @@
 import os
-from threading import Thread
+from threading import Lock, Thread
 from time import time
 
 import xbmc
@@ -13,9 +13,17 @@ from lib.services.nuvio_sync import NuvioSyncService
 from lib.services.preloader import StartupPreloader
 from lib.services.simkl_sync import SimklSyncService
 from lib.services.trakt_sync import TraktSyncService
+from lib.torrserver_builtin import BuiltinTorrServer, platform_key
 from lib.updater import updates_check_addon
+from lib.utils.general.utils import (
+    builtin_torrserver_enabled,
+    get_builtin_torrserver_port,
+    migrate_jacktorr_connection,
+)
 from lib.utils.kodi.settings import update_delay
 from lib.utils.kodi.utils import (
+    ADDON,
+    ADDON_PROFILE_PATH,
     ADDON_VERSION,
     clear_cached_settings,
     clear_property,
@@ -221,7 +229,85 @@ class JacktookMOnitor(xbmc.Monitor):
         # instead of re-reading the xbmc module attribute at call time; on
         # Kodi 22 beta that attribute was observed corrupted at runtime.
         super().__init__()
+        self._builtin_lock = Lock()
+        self._builtin = None
+        self._builtin_endpoint = None
+        self._builtin_failed_port = None
+
+    def run(self):
+        try:
+            migrate_jacktorr_connection()
+        except RuntimeError as error:
+            kodilog(f"JackTorr connection migration failed: {error}", level=xbmc.LOGERROR)
         self.startServices()
+        try:
+            # Linux's parent-death signal follows the thread that started the
+            # child. Reconcile here, never from a settings callback or a
+            # temporary worker. The launcher checks Kodi abort during startup.
+            while not self.abortRequested():
+                with self._builtin_lock:
+                    self._sync_builtin_torrserver()
+                if self.abortRequested() or self.waitForAbort(1):
+                    break
+        finally:
+            with self._builtin_lock:
+                self._stop_builtin_torrserver()
+
+    def _stop_builtin_torrserver(self):
+        server = self._builtin
+        if server is not None and server.started_by_us:
+            server.stop()
+            if server.started_by_us:
+                # A failed stop must not orphan the owned server or allow
+                # another one to start in parallel.
+                return
+        self._builtin = None
+        self._builtin_endpoint = None
+
+    def _sync_builtin_torrserver(self):
+        platform = platform_key()
+        if platform is None or not builtin_torrserver_enabled():
+            self._builtin_failed_port = None
+            self._stop_builtin_torrserver()
+            return
+
+        port = get_builtin_torrserver_port()
+        lan = (
+            platform in {"android_arm", "android_arm64"}
+            and ADDON.getSetting("builtin_torrserver_lan") == "true"
+        )
+        endpoint = (port, lan)
+        if self._builtin_failed_port != port:
+            self._builtin_failed_port = None
+
+        if self._builtin is not None and (
+            self._builtin_endpoint != endpoint or self._builtin.owned_process_exited
+        ):
+            self._stop_builtin_torrserver()
+        if self._builtin is not None or self._builtin_failed_port == port:
+            return
+
+        data_dir = os.path.join(ADDON_PROFILE_PATH, "torrserver")
+        try:
+            server = BuiltinTorrServer(
+                port=port,
+                data_dir=data_dir,
+                log_path=os.path.join(data_dir, "torrserver.log"),
+                lan=lan,
+                abort_requested=self.abortRequested,
+            )
+        except ValueError as error:
+            self._builtin_failed_port = port
+            kodilog(f"Built-in TorrServer: {error}", level=xbmc.LOGERROR)
+            return
+
+        ready = server.start()
+        if ready or server.started_by_us:
+            # Android may still own a server after failing its readiness check.
+            self._builtin = server
+            self._builtin_endpoint = endpoint
+        if not ready:
+            self._builtin_failed_port = port
 
     def startServices(self):
         set_setting("addon_version", ADDON_VERSION)

@@ -4825,3 +4825,39 @@ msgstr "Максимальное время ожидания каждого за
 msgctxt "#91083"
 msgid "This backup was created by an unsupported Jacktook version and was not restored."
 msgstr "Эта резервная копия создана неподдерживаемой версией Jacktook и не была восстановлена."
+
+msgctxt "#91100"
+msgid "TorrServer"
+msgstr "TorrServer"
+
+msgctxt "#91101"
+msgid "Use built-in TorrServer"
+msgstr "Использовать встроенный TorrServer"
+
+msgctxt "#91102"
+msgid "Built-in TorrServer port"
+msgstr "Порт встроенного TorrServer"
+
+msgctxt "#91103"
+msgid "Allow LAN access to built-in TorrServer"
+msgstr "Разрешить доступ к встроенному TorrServer из локальной сети"
+
+msgctxt "#91104"
+msgid "External TorrServer host"
+msgstr "Хост внешнего TorrServer"
+
+msgctxt "#91105"
+msgid "External TorrServer port"
+msgstr "Порт внешнего TorrServer"
+
+msgctxt "#91106"
+msgid "External TorrServer username"
+msgstr "Имя пользователя внешнего TorrServer"
+
+msgctxt "#91107"
+msgid "External TorrServer password"
+msgstr "Пароль внешнего TorrServer"
+
+msgctxt "#91108"
+msgid "Use HTTPS for external TorrServer"
+msgstr "Использовать HTTPS для внешнего TorrServer"

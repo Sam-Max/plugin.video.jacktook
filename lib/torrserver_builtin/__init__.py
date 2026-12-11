@@ -9,7 +9,7 @@ from lib.utils.kodi import utils as kodi
 from ._backends import AndroidBackend, LinuxBackend, echo_ok, platform_key
 from ._binary import prepare_binary
 
-__all__ = ["BuiltinTorrServer"]
+__all__ = ["BuiltinTorrServer", "platform_key"]
 
 
 class BuiltinTorrServer:
@@ -49,6 +49,12 @@ class BuiltinTorrServer:
     @property
     def started_by_us(self) -> bool:
         return self._backend is not None and self._backend.owned
+
+    @property
+    def owned_process_exited(self) -> bool:
+        """Check child liveness without an HTTP probe or discarding ownership."""
+        backend = self._backend
+        return isinstance(backend, LinuxBackend) and self.started_by_us and not backend.is_running()
 
     def _profile_paths(self):
         profile = Path(kodi.ADDON_PROFILE_PATH).resolve()
