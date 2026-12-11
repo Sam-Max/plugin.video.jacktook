@@ -5,6 +5,7 @@ import pytest
 
 from lib.utils.general.utils import (
     TMDB_IMAGE_SIZES,
+    Players,
     _set_rating,
     _set_rpdb_poster,
     add_next_button,
@@ -28,6 +29,10 @@ from lib.utils.general.utils import (
     tmdb_url,
     unicode_flag_to_country_code,
 )
+
+
+def test_torrserver_keeps_legacy_player_setting_value():
+    assert Players.TORRSERVER == "Jacktorr"
 
 
 def test_is_url():

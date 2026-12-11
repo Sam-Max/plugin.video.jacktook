@@ -533,11 +533,11 @@ def _autoplay_setting(key, default=None):
     return {
         "auto_play_quality": "1080p",
         "torrent_enable": True,
-        "torrent_client": Players.JACKTORR,
+        "torrent_client": Players.TORRSERVER,
     }.get(key, default)
 
 
-def test_auto_play_hydrates_localized_overview_for_jacktorr():
+def test_auto_play_hydrates_localized_overview_for_torrserver():
     from lib import search
 
     source = _auto_play_source(IndexerType.TORRENT)

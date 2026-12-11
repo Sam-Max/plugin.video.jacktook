@@ -26,9 +26,7 @@ def test_torrents_root_lists_category_folders():
         {"hash": "uncategorized"},
     ]
 
-    with patch.object(navigation, "JACKTORR_ADDON", True), patch.object(
-        navigation, "get_torrserver_api", return_value=api
-    ), patch.object(navigation, "translation", side_effect=lambda value: f"label-{value}"), patch.object(
+    with patch.object(navigation, "get_torrserver_api", return_value=api), patch.object(navigation, "translation", side_effect=lambda value: f"label-{value}"), patch.object(
         navigation, "build_list_item", side_effect=lambda label, *_args, **_kwargs: MagicMock(label=label)
     ), patch.object(
         navigation, "build_url", side_effect=lambda action, **params: (action, params)
@@ -54,9 +52,7 @@ def test_torrents_category_route_filters_entries_and_preserves_actions():
     ]
     torrent_item = MagicMock()
 
-    with patch.object(navigation, "JACKTORR_ADDON", True), patch.object(
-        navigation, "get_torrserver_api", return_value=api
-    ), patch.object(navigation, "translation", side_effect=lambda value: f"label-{value}"), patch.object(
+    with patch.object(navigation, "get_torrserver_api", return_value=api), patch.object(navigation, "translation", side_effect=lambda value: f"label-{value}"), patch.object(
         navigation, "build_list_item", return_value=torrent_item
     ), patch.object(
         navigation, "build_url", side_effect=lambda action, **params: (action, params)

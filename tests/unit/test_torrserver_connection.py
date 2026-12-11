@@ -84,7 +84,7 @@ def test_client_created_without_jacktorr_and_rebuilt_on_connection_change(monkey
 
 
 def test_external_client_still_sends_authenticated_https_request(monkeypatch, settings):
-    from lib.api.jacktorr import jacktorr
+    from lib.api.torrserver import client
 
     settings["torrserver_port"] = "7665"
     settings.update(torrserver_login="alice", torrserver_password="example")
@@ -95,7 +95,7 @@ def test_external_client_still_sends_authenticated_https_request(monkeypatch, se
     monkeypatch.setattr(kodi, "JACKTORR_ADDON", legacy)
     monkeypatch.setattr(torrserver_init, "JACKTORR_ADDON", legacy, raising=False)
     request = Mock(return_value=SimpleNamespace(status_code=200, json=lambda: []))
-    monkeypatch.setattr(jacktorr.requests, "request", request)
+    monkeypatch.setattr(client.requests, "request", request)
 
     assert torrserver_init.get_torrserver_api().torrents() == []
     assert request.call_args.args == ("post", "https://192.0.2.10:7665/torrents")

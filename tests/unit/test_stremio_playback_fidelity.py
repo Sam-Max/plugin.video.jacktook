@@ -86,9 +86,9 @@ def _supported_hash_payload(**overrides):
 
 def _assert_stremio_runtime_rejected_before_resolution(monkeypatch, data):
     resolvers = [MagicMock() for _ in range(5)]
-    debrid_resolver, jacktorr_resolver, torrest_resolver, elementum_resolver, picker = resolvers
+    debrid_resolver, torrserver_resolver, torrest_resolver, elementum_resolver, picker = resolvers
     monkeypatch.setattr(player_utils, "get_debrid_url", debrid_resolver)
-    monkeypatch.setattr(player_utils, "get_jacktorr_url", jacktorr_resolver)
+    monkeypatch.setattr(player_utils, "get_torrserver_url", torrserver_resolver)
     monkeypatch.setattr(player_utils, "get_torrest_url", torrest_resolver)
     monkeypatch.setattr(player_utils, "get_elementum_url", elementum_resolver)
     monkeypatch.setattr(player_utils, "get_torrent_client_selection", picker)
@@ -186,8 +186,8 @@ def test_pack_selection_treats_absent_stremio_metadata_as_clean(monkeypatch):
 @pytest.mark.parametrize(
     ("debrid_type", "settings"),
     [
-        ("", {"torrent_enable": False, "torrent_client": Players.JACKTORR}),
-        (DebridType.RD, {"torrent_enable": True, "torrent_client": Players.JACKTORR}),
+        ("", {"torrent_enable": False, "torrent_client": Players.TORRSERVER}),
+        (DebridType.RD, {"torrent_enable": True, "torrent_client": Players.TORRSERVER}),
     ],
     ids=["configuration_changed", "debrid_intent"],
 )
@@ -714,7 +714,7 @@ def test_malformed_nested_metadata_with_top_level_file_index_rejects_before_reso
     monkeypatch.setattr(
         search,
         "get_setting",
-        lambda setting: {"torrent_enable": True, "torrent_client": Players.JACKTORR}.get(setting),
+        lambda setting: {"torrent_enable": True, "torrent_client": Players.TORRSERVER}.get(setting),
     )
     monkeypatch.setattr(
         search, "resolve_playback_url", lambda data: resolver_calls.append(data) or data
@@ -880,7 +880,7 @@ def test_conflicting_file_index_aliases_do_not_invoke_torrent_resolver(monkeypat
     assert resolver_calls == []
 
 
-def test_stale_jacktorr_settings_do_not_block_indexed_torrent(monkeypatch):
+def test_stale_torrserver_settings_do_not_block_indexed_torrent(monkeypatch):
     source = {
         "addonKey": "org.example.addon|https://example.com",
         "stremioMetadata": _supported_hash_payload(fileIdx=3),
@@ -890,7 +890,7 @@ def test_stale_jacktorr_settings_do_not_block_indexed_torrent(monkeypatch):
     monkeypatch.setattr(
         search,
         "get_setting",
-        lambda setting: {"torrent_enable": True, "torrent_client": Players.JACKTORR}.get(setting),
+        lambda setting: {"torrent_enable": True, "torrent_client": Players.TORRSERVER}.get(setting),
     )
     monkeypatch.setattr(
         search, "resolve_playback_url", lambda data: resolver_calls.append(data) or data
@@ -901,7 +901,7 @@ def test_stale_jacktorr_settings_do_not_block_indexed_torrent(monkeypatch):
     assert resolver_calls
 
 
-def test_jacktorr_configured_and_enabled_routes_indexed_torrent_to_its_selector(monkeypatch):
+def test_torrserver_configured_and_enabled_routes_indexed_torrent_to_its_selector(monkeypatch):
     source = {
         "addonKey": "org.example.addon|https://example.com",
         "stremioMetadata": _supported_hash_payload(fileIdx=3),
@@ -911,25 +911,25 @@ def test_jacktorr_configured_and_enabled_routes_indexed_torrent_to_its_selector(
     monkeypatch.setattr(
         search,
         "get_setting",
-        lambda setting: {"torrent_enable": True, "torrent_client": Players.JACKTORR}.get(setting),
+        lambda setting: {"torrent_enable": True, "torrent_client": Players.TORRSERVER}.get(setting),
     )
     monkeypatch.setattr(
         player_utils,
-        "get_jacktorr_url",
+        "get_torrserver_url",
         lambda magnet, url, data=None: (
-            captured.append((magnet, url, data)) or "plugin://jacktorr/selector"
+            captured.append((magnet, url, data)) or "plugin://torrserver/selector"
         ),
     )
     monkeypatch.setattr(player_utils, "get_setting", search.get_setting)
 
     resolved = search._resolve_stremio_source(source)
 
-    assert resolved["url"] == "plugin://jacktorr/selector"
+    assert resolved["url"] == "plugin://torrserver/selector"
     assert "file_idx" not in captured[0][2]
     assert "fileIdx" not in captured[0][2]
 
 
-def test_unavailable_jacktorr_does_not_preempt_normal_resolution(monkeypatch):
+def test_unavailable_torrserver_does_not_preempt_normal_resolution(monkeypatch):
     source = {
         "addonKey": "org.example.addon|https://example.com",
         "stremioMetadata": _supported_hash_payload(fileIdx=3),
@@ -939,7 +939,7 @@ def test_unavailable_jacktorr_does_not_preempt_normal_resolution(monkeypatch):
     monkeypatch.setattr(
         search,
         "get_setting",
-        lambda setting: {"torrent_enable": True, "torrent_client": Players.JACKTORR}.get(setting),
+        lambda setting: {"torrent_enable": True, "torrent_client": Players.TORRSERVER}.get(setting),
     )
     monkeypatch.setattr(
         search,
@@ -955,13 +955,13 @@ def test_unavailable_jacktorr_does_not_preempt_normal_resolution(monkeypatch):
 @pytest.mark.parametrize(
     ("settings", "addon_enabled"),
     [
-        ({"torrent_enable": False, "torrent_client": Players.JACKTORR}, True),
+        ({"torrent_enable": False, "torrent_client": Players.TORRSERVER}, True),
         ({"torrent_enable": True, "torrent_client": Players.TORREST}, True),
         ({"torrent_enable": True, "torrent_client": Players.ELEMENTUM}, True),
         ({"torrent_enable": True, "torrent_client": Players.JACKGRAM}, True),
-        ({"torrent_enable": True, "torrent_client": Players.JACKTORR}, False),
+        ({"torrent_enable": True, "torrent_client": Players.TORRSERVER}, False),
     ],
-    ids=["torrent_disabled", "torrest", "elementum", "jackgram", "jacktorr_unavailable"],
+    ids=["torrent_disabled", "torrest", "elementum", "jackgram", "torrserver_unavailable"],
 )
 def test_indexed_torrent_reaches_normal_resolution_regardless_of_client(
     monkeypatch, settings, addon_enabled
@@ -993,7 +993,7 @@ def test_indexed_torrent_debrid_route_reaches_debrid_resolution(monkeypatch, deb
     monkeypatch.setattr(
         search,
         "get_setting",
-        lambda setting: {"torrent_enable": True, "torrent_client": Players.JACKTORR}.get(setting),
+        lambda setting: {"torrent_enable": True, "torrent_client": Players.TORRSERVER}.get(setting),
     )
     monkeypatch.setattr(
         search,
@@ -1048,7 +1048,7 @@ def test_indexed_torrent_with_debrid_metadata_reaches_existing_resolution(
     monkeypatch.setattr(
         search,
         "get_setting",
-        lambda setting: {"torrent_enable": True, "torrent_client": Players.JACKTORR}.get(setting),
+        lambda setting: {"torrent_enable": True, "torrent_client": Players.TORRSERVER}.get(setting),
     )
     monkeypatch.setattr(
         search, "resolve_playback_url", lambda data: resolver_calls.append(data) or data
@@ -1638,7 +1638,7 @@ def test_catalog_normalizes_serialized_stremio_metadata_before_admission(
         pytest.param({"ytId": "dQw4w9WgXcQ", "fileIdx": 3}, id="youtube"),
     ],
 )
-def test_catalog_rejects_bare_indexed_non_torrent_sources_without_jacktorr(monkeypatch, stream):
+def test_catalog_rejects_bare_indexed_non_torrent_sources_without_torrserver(monkeypatch, stream):
     monkeypatch.setattr(
         catalog_menus,
         "current_stremio_playback_capabilities",
@@ -1702,8 +1702,8 @@ def test_catalog_serialized_indexed_torrent_uses_normal_playback_resolution(monk
     assert notifications == []
 
 
-def test_catalog_serialized_indexed_torrent_does_not_pass_index_to_jacktorr(monkeypatch):
-    settings = {"torrent_enable": True, "torrent_client": Players.JACKTORR}
+def test_catalog_serialized_indexed_torrent_does_not_pass_index_to_torrserver(monkeypatch):
+    settings = {"torrent_enable": True, "torrent_client": Players.TORRSERVER}
     monkeypatch.setattr(
         catalog_menus, "current_stremio_playback_capabilities", lambda: {"youtube_available": True}
     )
@@ -1716,10 +1716,10 @@ def test_catalog_serialized_indexed_torrent_does_not_pass_index_to_jacktorr(monk
     monkeypatch.setattr(player_utils, "get_setting", lambda setting: settings.get(setting))
     monkeypatch.setattr(
         player_utils,
-        "get_jacktorr_url",
+        "get_torrserver_url",
         lambda magnet, url, data=None: (
             selector_calls.append((magnet, url, data))
-            or "plugin://plugin.video.jacktorr/play_magnet"
+            or "plugin://plugin.video.jacktook/?action=play_magnet"
         ),
     )
     monkeypatch.setattr(navigation, "JacktookPLayer", lambda: player)
@@ -1729,7 +1729,7 @@ def test_catalog_serialized_indexed_torrent_does_not_pass_index_to_jacktorr(monk
     assert "file_idx" not in selector_calls[0][2]
     assert "fileIdx" not in selector_calls[0][2]
     player.run.assert_called_once_with(
-        data={**playback_data, "url": "plugin://plugin.video.jacktorr/play_magnet"}
+        data={**playback_data, "url": "plugin://plugin.video.jacktook/?action=play_magnet"}
     )
 
 
@@ -1828,7 +1828,7 @@ def test_file_index_zero_reaches_legacy_resolution(monkeypatch):
     monkeypatch.setattr(
         player_utils,
         "get_torrent_url",
-        lambda data, client: selector_calls.append((data, client)) or "plugin://jacktorr/selector",
+        lambda data, client: selector_calls.append((data, client)) or "plugin://torrserver/selector",
     )
     monkeypatch.setattr(
         player_utils, "resolve_playback_url", lambda data: legacy_calls.append(data) or data
@@ -1900,7 +1900,7 @@ def test_serialized_file_index_uses_existing_route_without_index_handoff(monkeyp
         pytest.param({"ytId": "dQw4w9WgXcQ", "fileIdx": 3}, id="youtube"),
     ],
 )
-def test_indexed_non_torrent_sources_reject_with_fresh_jacktorr_before_resolution(
+def test_indexed_non_torrent_sources_reject_with_fresh_torrserver_before_resolution(
     monkeypatch, data
 ):
     monkeypatch.setattr(stremio_playback, "is_youtube_addon_enabled", lambda: True)

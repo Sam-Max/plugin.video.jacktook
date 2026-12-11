@@ -1984,7 +1984,7 @@ def show_source_select(
 
 
 def _autoplay_description(source: TorrentStream, ids: dict, mode: str) -> str:
-    if not (get_setting("torrent_enable") and get_setting("torrent_client") == Players.JACKTORR):
+    if not (get_setting("torrent_enable") and get_setting("torrent_client") == Players.TORRSERVER):
         return ""
 
     if _is_stremio_source(source):

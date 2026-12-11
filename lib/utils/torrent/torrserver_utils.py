@@ -10,7 +10,11 @@ import xbmcgui
 from xbmcgui import Dialog
 from xbmcplugin import addDirectoryItem
 
-from lib.api.jacktorr.jacktorr import TorrServerError
+from lib.api.torrserver.client import (
+    TorrServerError,
+    TorrServerUnavailableError,
+    notify_if_torrserver_unavailable,
+)
 from lib.clients.subtitle.deepl import DeepLTranslator  # noqa: F401 — imported for test mocking
 from lib.clients.subtitle.submanager import SubtitleManager
 from lib.db.cached import cache
@@ -31,7 +35,6 @@ from lib.utils.kodi.kodi_formats import (
 )
 from lib.utils.kodi.utils import (
     ADDON_PROFILE_PATH,
-    JACKTORR_ADDON,
     action_url_run,
     buffer_and_play,
     build_url,
@@ -126,7 +129,7 @@ def torrent_files(params):
                 info_type = "music"
 
             if info_type is not None:
-                jacktorr_url = _buffer_and_play_url(info_hash, id, name)
+                playback_url = _buffer_and_play_url(info_hash, id, name)
                 if info_type == "video":
                     file_li.getVideoInfoTag().setTitle(info_labels.get("title", ""))
                     if display_plot:
@@ -134,7 +137,7 @@ def torrent_files(params):
                 elif info_type == "music":
                     file_li.getMusicInfoTag().setTitle(info_labels.get("title", ""))
                 file_li.setProperty("IsPlayable", "true")
-                file_li.setPath(jacktorr_url)
+                file_li.setPath(playback_url)
 
                 context_menu_items.append(
                     (
@@ -200,7 +203,7 @@ def torrent_files(params):
         if info_type is not None:
             addDirectoryItem(
                 get_addon_handle(),
-                jacktorr_url,
+                playback_url,
                 file_li,
             )
         else:
@@ -218,7 +221,8 @@ def _edit_torrent(info_hash: str, field: str, prompt: int) -> bool:
         api.set_torrent(info_hash, **{field: value})
     except TorrServerError as error:
         kodilog(f"TorrServer torrent edit failed: {error}")
-        notification(translation(91124))
+        if not notify_if_torrserver_unavailable(error):
+            notification(translation(91124))
         return False
 
     if field == "poster":
@@ -265,8 +269,11 @@ def torrent_action(params):
 
 
 def display_picture(params):
+    api = get_torrserver_api()
+    # Kodi fetches the image itself, so probe the server before handing it the URL.
+    _ = api.torr_version
     show_picture(
-        get_torrserver_api().get_stream_url(
+        api.get_stream_url(
             link=params.get("info_hash"),
             path=params.get("path"),
             file_id=params.get("file_id"),
@@ -275,14 +282,10 @@ def display_picture(params):
 
 
 def display_text(params):
-    r = requests.get(
-        get_torrserver_api().get_stream_url(
-            link=params.get("info_hash"),
-            path=params.get("path"),
-            file_id=params.get("file_id"),
-        )
+    text = get_torrserver_api().get_stream_text(
+        link=params.get("info_hash"), path=params.get("path"), file_id=params.get("file_id"),
     )
-    Dialog().textviewer(params.get("path"), r.text)
+    Dialog().textviewer(params.get("path"), text)
 
 
 def _normalize_torrserver_category(mode):
@@ -297,16 +300,10 @@ def _normalize_torrserver_category(mode):
     }.get(mode.strip().lower())
 
 
-def add_source_to_torrserver(magnet="", url="", info_hash="", title="", poster="", data="", category=None):
-    if not JACKTORR_ADDON:
-        notification(translation(30253))
-        return None
-
+def add_source_to_torrserver(
+    magnet="", url="", info_hash="", title="", poster="", data="", category=None,
+):
     api = get_torrserver_api()
-    if api is None:
-        notification(translation(30253))
-        return None
-
     try:
         added_hash = None
         meta = json.loads(data) if isinstance(data, str) and data else {}
@@ -321,16 +318,9 @@ def add_source_to_torrserver(magnet="", url="", info_hash="", title="", poster="
         display_title = meta.get("title") or title
         display_plot = meta.get("plot") or meta.get("description") or meta.get("overview") or ""
         display_poster = meta.get("poster") or poster
-        for hash_candidate in _metadata_hash_candidates(info_hash, magnet_hash):
-            save_display_metadata(
-                api._base_url,
-                hash_candidate,
-                title=display_title,
-                plot=display_plot,
-                poster=display_poster,
-            )
         kodilog(
-            f"add_source_to_torrserver input: info_hash={info_hash!r}, title={title!r}, has_magnet={bool(magnet)}, has_url={bool(url)}, has_data={bool(data)}"
+            f"add_source_to_torrserver input: info_hash={info_hash!r}, title={title!r}, "
+            f"has_magnet={bool(magnet)}, has_url={bool(url)}, has_data={bool(data)}"
         )
 
         if url and url.startswith("http"):
@@ -347,6 +337,8 @@ def add_source_to_torrserver(magnet="", url="", info_hash="", title="", poster="
                     add_kwargs["category"] = category
                 added_hash = api.add_torrent_obj(torrent_obj, **add_kwargs)
                 kodilog(f"add_source_to_torrserver added torrent URL: returned_hash={added_hash!r}")
+            except TorrServerUnavailableError:
+                raise
             except Exception as exc:
                 kodilog(f"Failed to add torrent URL to TorrServer: {exc}")
 
@@ -378,7 +370,8 @@ def add_source_to_torrserver(magnet="", url="", info_hash="", title="", poster="
         return added_hash
     except Exception as exc:
         kodilog(f"Failed to add source to TorrServer: {exc}")
-        notification(str(exc))
+        if not notify_if_torrserver_unavailable(exc):
+            notification(str(exc))
         return None
 
 
@@ -519,8 +512,8 @@ def download_torrent_subtitles(params):
     result = manager.fetch_subtitles(auto_select=False, folder_path=folder_path)
 
     if result:
-        notification("Subtitles downloaded successfully")
         selected_file = _select_torrent_video_file(info_hash)
+        notification("Subtitles downloaded successfully")
         if selected_file:
             playback_url = _buffer_and_play_url(
                 info_hash, selected_file.get("id"), selected_file.get("path"),

@@ -1,4 +1,4 @@
-"""Launcher contracts adapted from JackTorr's Android and Linux backend tests."""
+"""Launcher contracts for the Android and Linux TorrServer backends."""
 
 import ctypes
 import hashlib

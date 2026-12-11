@@ -247,17 +247,9 @@ msgctxt "#30252"
 msgid "Addon Elementum not found - (plugin.video.elementum)"
 msgstr "El Addon de Elementum no esta instalado - (plugin.video.elementum)"
 
-msgctxt "#30253"
-msgid "Addon Jacktorr not found - (plugin.video.jacktorr)"
-msgstr "El Addon Jacktorr no esta instalado - (plugin.video.jacktorr)"
-
 msgctxt "#30254"
 msgid "Do you want to install Elementum?"
 msgstr "¿Quieres instalar Elementum?"
-
-msgctxt "#30255"
-msgid "Do you want to install Jacktorr?"
-msgstr "¿Quieres instalar Jacktorr?"
 
 msgctxt "#30256"
 msgid "Do you want to install Torrest?"
@@ -388,8 +380,8 @@ msgid "Enable"
 msgstr "Habilitar"
 
 msgctxt "#30714"
-msgid "Jacktorr"
-msgstr "Jacktorr"
+msgid "TorrServer (built-in or external)"
+msgstr "TorrServer (integrado o externo)"
 
 msgctxt "#30715"
 msgid "Torrest"
@@ -1428,8 +1420,8 @@ msgid "Torrent (P2P) Configuration"
 msgstr "Configuracion de Torrents (P2P)"
 
 msgctxt "#30863"
-msgid "Specify the torrent client"
-msgstr "Especificar el cliente de torrent"
+msgid "Choose a torrent client. TorrServer uses Jacktook's built-in server or an external server; JackTorr is not required."
+msgstr "Elige un cliente de torrent. TorrServer usa el servidor integrado en Jacktook o un servidor externo; no hace falta JackTorr."
 
 msgctxt "#30864"
 msgid "Sources"
@@ -5087,6 +5079,14 @@ msgctxt "#91161"
 msgid "Could not add the torrent to TorrServer"
 msgstr "No se pudo añadir el torrent a TorrServer"
 
+msgctxt "#91162"
+msgid "TorrServer is unreachable. Enable the built-in server or configure an external TorrServer in Jacktook settings."
+msgstr "No se puede conectar a TorrServer. Activa el servidor integrado o configura un TorrServer externo en los ajustes de Jacktook."
+
+msgctxt "#91163"
+msgid "Enable the built-in server on Android (arm/arm64) or Linux (x64). Jacktook downloads it on first use and verifies its SHA256 checksum. Leave this off to use an external TorrServer."
+msgstr "Activa el servidor integrado en Android (arm/arm64) o Linux (x64). Jacktook lo descarga en el primer uso y verifica su suma SHA256. Deja esta opción desactivada para usar un TorrServer externo."
+
 msgctxt "#91164"
 msgid "Connection"
 msgstr "Conexión"
@@ -5094,3 +5094,15 @@ msgstr "Conexión"
 msgctxt "#91165"
 msgid "Daemon"
 msgstr "Daemon"
+
+msgctxt "#91166"
+msgid "Ask to remove torrent after streaming"
+msgstr "Preguntar si se debe eliminar el torrent después de la reproducción"
+
+msgctxt "#91167"
+msgid "Remove this torrent from TorrServer?"
+msgstr "¿Quieres eliminar este torrent de TorrServer?"
+
+msgctxt "#91168"
+msgid "Remove torrent"
+msgstr "Eliminar torrent"

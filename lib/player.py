@@ -63,6 +63,8 @@ from lib.utils.player.utils import (
 AUTOPLAY_CONTEXT_NEXT_EPISODE = 1
 ACTIVE_PLAYER_SESSION_PROPERTY = "jacktook_active_player_session"
 ELEMENTUM_RESOLUTION_STATUS_PREFIX = "plugin.video.elementum.resolution_status."
+# Legacy protocol for explicitly supplied JackTorr URLs; cached Jacktook routes
+# are converted to our own playback URL before scoping their resolution signal.
 JACKTORR_RESOLUTION_STATUS_PREFIX = "plugin.video.jacktorr.resolution_status."
 # Plugin URL prefix -> window property prefix used to report failed/cancelled
 # resolution back to Jacktook via the `resolution_token` query parameter.
@@ -77,7 +79,7 @@ SKIP_SEGMENT_LABEL_IDS = {"intro": 90160, "recap": 90161, "outro": 90169}
 # Only a closed busy dialog after this wait counts as a failed plugin:// start.
 PLUGIN_START_FAILURE_TIMEOUT_MS = 15000
 PLUGIN_START_POLL_INTERVAL_MS = 100
-# A visible loading dialog means the client itself is still working: Jacktorr
+# A visible loading dialog means the client itself is still working: TorrServer
 # buffers behind a DialogProgress, Kodi itself shows busydialog while opening a
 # stream. This is an explicit "I am working" signal, so it is trusted for as long
 # as it is shown: a cold torrent can legitimately take minutes.

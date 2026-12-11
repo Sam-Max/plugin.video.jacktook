@@ -648,6 +648,22 @@ def _route_nuvio(action, params):
     }[action](params)
 
 
+def _run_torrent_file_action(action, handler, params):
+    from lib.api.torrserver.client import (
+        TorrServerUnavailableError,
+        notify_if_torrserver_unavailable,
+    )
+
+    try:
+        handler(params)
+    except TorrServerUnavailableError as error:
+        notify_if_torrserver_unavailable(error)
+        if action == "torrent_files":
+            from lib.utils.kodi.utils import end_of_directory
+
+            end_of_directory(cache=False)
+
+
 def _route_torrserver(action, params):
     if action in PLAYBACK_ACTIONS:
         from lib.torrent_playback.playback import resolve_torrent
@@ -667,7 +683,7 @@ def _route_torrserver(action, params):
             "display_picture": display_picture,
             "display_text": display_text,
         }
-        actions[action](params)
+        _run_torrent_file_action(action, actions[action], params)
     elif action in ("download_torrent_subtitles", "download_and_play_subtitles"):
         from lib.utils.torrent.torrserver_utils import (
             download_and_play_subtitles,
@@ -678,7 +694,7 @@ def _route_torrserver(action, params):
             "download_torrent_subtitles": download_torrent_subtitles,
             "download_and_play_subtitles": download_and_play_subtitles,
         }
-        actions[action](params)
+        _run_torrent_file_action(action, actions[action], params)
     elif action in ("torrents", "torrserver_all", "torrserver_add"):
         from lib.navigation import all_torrents, torrents, torrserver_add
 

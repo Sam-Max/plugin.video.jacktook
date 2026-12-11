@@ -4,6 +4,7 @@ import pytest
 
 from lib import navigation, router
 from lib.nav import torrserver as nav_torrserver
+from lib.utils.kodi import utils as kodi
 
 
 def _call_root(params, api=None, *, addon=False, action="torrents"):
@@ -13,7 +14,7 @@ def _call_root(params, api=None, *, addon=False, action="torrents"):
         {"hash": "u", "title": "Uncategorized"},
     ]
     items = []
-    with patch.object(navigation, "JACKTORR_ADDON", addon), patch.object(
+    with patch.object(kodi, "JACKTORR_ADDON", addon), patch.object(
         navigation, "get_torrserver_api", return_value=api
     ), patch.object(navigation, "translation", side_effect=lambda v: f"label-{v}"), patch.object(
         navigation,
@@ -93,7 +94,7 @@ class _Add:
         self.dialog.select.return_value = self.select
         self.dialog.browse.return_value = self.browse
         m = nav_torrserver
-        with patch.object(m, "JACKTORR_ADDON", self.addon, create=True), patch.object(
+        with patch.object(kodi, "JACKTORR_ADDON", self.addon), patch.object(
             m, "get_torrserver_api", return_value=self.api
         ), patch.object(m, "translation", side_effect=lambda v: f"label-{v}"), patch.object(
             m, "notification", self.notif

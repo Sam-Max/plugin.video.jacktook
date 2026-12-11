@@ -7,7 +7,7 @@ from typing import Dict, Optional, Tuple
 
 from xbmcvfs import translatePath
 
-from lib.api.jacktorr.jacktorr import TorrServer, TorrServerError
+from lib.api.torrserver.client import TorrServer, TorrServerError, notify_if_torrserver_unavailable
 from lib.torrserver_builtin import BuiltinTorrServer, platform_key
 from lib.utils.kodi.utils import ADDON, kodilog, notification, translation
 from lib.utils.torrent.torrserver_init import get_torrserver_api
@@ -69,7 +69,8 @@ def apply_settings(params: dict) -> None:
         _apply(get_torrserver_api(), get_daemon_settings())
     except (TorrServerError, RuntimeError, ValueError) as error:
         kodilog(f"TorrServer settings apply failed: {error}")
-        notification(translation(91121))
+        if not notify_if_torrserver_unavailable(error):
+            notification(translation(91121))
     else:
         notification(translation(91122))
 

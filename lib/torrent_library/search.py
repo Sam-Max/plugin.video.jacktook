@@ -4,7 +4,11 @@ from datetime import timedelta
 
 from xbmcplugin import addDirectoryItem
 
-from lib.api.jacktorr.jacktorr import TorrServerError
+from lib.api.torrserver.client import (
+    TorrServerError,
+    TorrServerUnavailableError,
+    notify_if_torrserver_unavailable,
+)
 from lib.db.cached import cache
 from lib.utils.general.utils import build_list_item, set_pluging_category
 from lib.utils.kodi.utils import (
@@ -89,11 +93,14 @@ def search_torrents(params: dict) -> None:
         if not magnets_found:
             try:
                 provider_disabled = api.get_settings().get(enabled_setting) is False
+            except TorrServerUnavailableError:
+                raise
             except TorrServerError:
                 provider_disabled = False
             notification(translation(disabled_message if provider_disabled else 91119))
     except TorrServerError as error:
         kodilog(f"TorrServer search failed: {error}")
-        notification(translation(91125))
+        if not notify_if_torrserver_unavailable(error):
+            notification(translation(91125))
     finally:
         end_of_directory(cache=False)

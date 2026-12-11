@@ -12,7 +12,7 @@ from xbmcplugin import (
 import lib.nav.debrid as debrid_navigation
 import lib.nav.library_history as library_history_navigation
 import lib.nav.torrserver as torrserver_navigation
-from lib.api.jacktorr.jacktorr import TorrServerError
+from lib.api.torrserver.client import TorrServerError, notify_if_torrserver_unavailable
 from lib.api.trakt.trakt import ProviderException, TraktAPI
 from lib.api.trakt.trakt_utils import is_trakt_auth
 from lib.clients.catalog_hub import list_merged_catalogs
@@ -113,8 +113,6 @@ from lib.utils.kodi.utils import (
     set_setting,
     translation,
 )
-# Retained for compatibility; the TorrServer menus no longer depend on this flag.
-from lib.utils.kodi.utils import JACKTORR_ADDON as JACKTORR_ADDON
 from lib.utils.torrent.torrserver_init import get_torrserver_api
 from lib.utils.torrentio.utils import open_providers_selection
 
@@ -969,7 +967,8 @@ def _list_torrents(params, *, show_all=False):
         torrent_list = api.torrents(timeout=5) or []
     except (TorrServerError, ValueError) as error:
         kodilog(f"TorrServer library unavailable: {error}")
-        notification(translation(91123))
+        if not notify_if_torrserver_unavailable(error):
+            notification(translation(91123))
         end_of_directory(cache=False)
         return
     if not isinstance(torrent_list, list):

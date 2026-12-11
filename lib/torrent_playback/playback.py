@@ -8,6 +8,7 @@ import requests
 import xbmcgui
 import xbmcplugin
 
+from lib.api.torrserver.client import notify_if_torrserver_unavailable
 from lib.torrent_playback.buffering import (
     PlaybackCancelledError,
     PlaybackError,
@@ -186,8 +187,6 @@ def resolve_torrent(action, params):
     handle = get_addon_handle()
     try:
         api = torrserver_init.get_torrserver_api()
-        if api is None:
-            raise PlaybackError("TorrServer is not configured")
         item, url, info_hash, filename = _resolve(api, action, params)
     except Exception as exc:
         token = params.get("resolution_token")
@@ -199,8 +198,11 @@ def resolve_torrent(action, params):
         xbmcplugin.setResolvedUrl(handle, False, xbmcgui.ListItem(offscreen=True))
         if not isinstance(exc, PlaybackCancelledError):
             kodilog(f"[TORRSERVER] Resolution failed: {type(exc).__name__}")
-            message = str(exc) if isinstance(exc, PlaybackError) else "TorrServer playback failed"
-            notification(message)
+            if not notify_if_torrserver_unavailable(exc):
+                message = (
+                    str(exc) if isinstance(exc, PlaybackError) else "TorrServer playback failed"
+                )
+                notification(message)
         return
 
     xbmcplugin.setResolvedUrl(handle, True, item)

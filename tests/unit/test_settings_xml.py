@@ -323,6 +323,7 @@ def test_torrserver_settings_are_opt_in_and_lan_is_android_only():
         "torrserver_login": "",
         "torrserver_password": "",
         "torrserver_ssl": "false",
+        "ask_to_delete_torrent": "true",
         "torrserver_jacktorr_migrated": "false",
     }
     lan_dependencies = settings["builtin_torrserver_lan"].find("dependencies")
@@ -384,3 +385,18 @@ def test_torrserver_settings_have_their_own_category():
     services = root.find(".//category[@id='services_category']")
     assert services.find("group[@id='torrserver']") is None
     assert services.find("group[@id='torrserver_daemon']") is None
+
+
+def test_torrserver_remove_after_playback_is_enabled_by_default():
+    root = ET.parse(SETTINGS_XML).getroot()
+    connection = root.find(".//category[@id='torrserver_category']/group[@id='torrserver']")
+    settings = connection.findall("setting")
+    ids = [setting.get("id") for setting in settings]
+    prompt = settings[ids.index("torrserver_ssl") + 1]
+    assert prompt.get("id") == "ask_to_delete_torrent"
+    assert prompt.get("type") == "boolean"
+    assert prompt.findtext("default") == "true"
+    assert prompt.find("control").get("type") == "toggle"
+    assert _english_label(prompt.get("label")) == "Ask to remove torrent after streaming"
+    assert _english_label("91167") == "Remove this torrent from TorrServer?"
+    assert _english_label("91168") == "Remove torrent"

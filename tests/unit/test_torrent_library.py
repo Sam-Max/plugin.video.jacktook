@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, call
 import pytest
 
 from lib import router
-from lib.api.jacktorr.jacktorr import TorrServer
+from lib.api.torrserver.client import TorrServer
 from lib.db import cached
 from lib.utils.torrent import torrserver_utils
 

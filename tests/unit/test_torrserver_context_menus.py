@@ -45,8 +45,8 @@ class TestTorrentsContextMenu:
         }
 
         with patch.object(nav, "get_torrserver_api") as mock_api, patch.object(
-            nav, "JACKTORR_ADDON", True
-        ), patch.object(nav, "end_of_directory"), patch.object(
+            nav, "end_of_directory"
+        ), patch.object(
             nav, "apply_section_view"
         ), patch.object(nav, "set_pluging_category"), patch.object(
             nav, "action_url_run"
@@ -85,8 +85,8 @@ class TestTorrentsContextMenu:
         }
 
         with patch.object(nav, "get_torrserver_api") as mock_api, patch.object(
-            nav, "JACKTORR_ADDON", True
-        ), patch.object(nav, "end_of_directory"), patch.object(
+            nav, "end_of_directory"
+        ), patch.object(
             nav, "apply_section_view"
         ), patch.object(nav, "set_pluging_category"), patch.object(
             nav, "action_url_run"
@@ -123,8 +123,8 @@ class TestTorrentsContextMenu:
         }
 
         with patch.object(nav, "get_torrserver_api") as mock_api, patch.object(
-            nav, "JACKTORR_ADDON", True
-        ), patch.object(nav, "end_of_directory"), patch.object(
+            nav, "end_of_directory"
+        ), patch.object(
             nav, "apply_section_view"
         ), patch.object(nav, "set_pluging_category"), patch.object(
             nav, "action_url_run"

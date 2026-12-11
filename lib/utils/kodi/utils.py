@@ -104,9 +104,8 @@ progressDialog = xbmcgui.DialogProgress()
 
 
 def get_jacktorr_setting(value, default=None):
-    if not JACKTORR_ADDON:
-        notification(translation(30253))
-        return
+    if JACKTORR_ADDON is None:
+        return default
     value = JACKTORR_ADDON.getSetting(value)
     if not value:
         return default
@@ -285,14 +284,6 @@ def _is_addon_enabled(addon_id: str) -> bool:
 
 def is_torrest_addon():
     return _is_addon_enabled(TORREST_ADDON_ID)
-
-
-def is_jacktorr_addon():
-    return xbmc.getCondVisibility(f"System.HasAddon({JACKTORR_ADDON_ID})")
-
-
-def is_jacktorr_addon_enabled():
-    return _is_addon_enabled(JACKTORR_ADDON_ID)
 
 
 def is_youtube_addon_enabled():

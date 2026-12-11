@@ -12,6 +12,7 @@ from lib.gui.base_window import BaseWindow
 from lib.jacktook import providers
 from lib.jacktook.client import Radar
 from lib.utils.debrid import debrid_utils
+from lib.utils.general.utils import Players
 from lib.utils.kodi import utils
 from lib.utils.torrent import torrserver_utils
 
@@ -122,7 +123,7 @@ def test_radar_only_preserves_http_stream_bytes_and_uri_without_hash_fallback(ro
     "client,path,param",
     [
         ("torrest", "/play_url", "url"),
-        ("jacktorr", "/play_url", "url"),
+        ("torrserver", "/play_url", "url"),
         ("elementum", "/play", "uri"),
     ],
 )
@@ -131,7 +132,8 @@ def test_radar_result_uses_original_uri_for_playback(
     routing, monkeypatch, client, path, param, uri
 ):
     routing.api.search.return_value = [{**RADAR_RESULT, "uri": uri}]
-    settings = {"torrent_enable": "true", "torrent_client": client.capitalize()}
+    setting_value = Players.TORRSERVER if client == "torrserver" else client.capitalize()
+    settings = {"torrent_enable": "true", "torrent_client": setting_value}
     monkeypatch.setattr(utils, "ADDON_ID", "plugin.video.jacktook")
     monkeypatch.setattr(utils.ADDON, "getSetting", lambda name: settings.get(name, ""))
     monkeypatch.setattr(utils, "Window", Mock(return_value=Mock(getProperty=Mock(return_value=""))))
@@ -150,7 +152,7 @@ def test_radar_result_uses_original_uri_for_playback(
     resolved = window._ensure_playback_info(source)
 
     playback = urlparse(resolved["url"])
-    if client == "jacktorr":
+    if client == "torrserver":
         assert (playback.scheme, playback.netloc, playback.path) == (
             "plugin", "plugin.video.jacktook", "/",
         )

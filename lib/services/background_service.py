@@ -13,6 +13,7 @@ from lib.services.nuvio_sync import NuvioSyncService
 from lib.services.preloader import StartupPreloader
 from lib.services.simkl_sync import SimklSyncService
 from lib.services.trakt_sync import TraktSyncService
+from lib.torrent_library.daemon_settings import sync_daemon_settings
 from lib.torrserver_builtin import BuiltinTorrServer, platform_key
 from lib.updater import updates_check_addon
 from lib.utils.general.utils import (
@@ -46,6 +47,7 @@ _BUILTIN_ECHO_INTERVAL = 5
 _BUILTIN_STABLE_AFTER = 60
 _BUILTIN_CRASH_LIMIT = 4
 _BUILTIN_MAX_RETRY_DELAY = 4
+_BUILTIN_ERROR_LOG_INTERVAL = 30
 
 
 class CheckKodiVersion:
@@ -254,14 +256,22 @@ class JacktookMOnitor(xbmc.Monitor):
         try:
             # Linux's parent-death signal follows the thread that started the
             # child. Reconcile here, never from a settings callback or worker.
+            last_error = None
+            log_again_at = 0.0
             while not self.abortRequested():
                 try:
                     with self._builtin_lock:
                         self._sync_builtin_torrserver()
+                    sync_daemon_settings(self._builtin)
                 except Exception as error:
-                    kodilog(
-                        f"Built-in TorrServer reconciliation failed: {error}", level=xbmc.LOGERROR
-                    )
+                    message = f"Built-in TorrServer reconciliation failed: {error}"
+                    now = monotonic()
+                    if message != last_error or now >= log_again_at:
+                        kodilog(message, level=xbmc.LOGERROR)
+                        last_error = message
+                        log_again_at = now + _BUILTIN_ERROR_LOG_INTERVAL
+                else:
+                    last_error = None
                 if self.abortRequested() or self.waitForAbort(1):
                     break
         finally:
@@ -368,17 +378,29 @@ class JacktookMOnitor(xbmc.Monitor):
             return
 
         ready = False
+        start_raised = False
         try:
             ready = server.start()
+        except Exception as error:
+            start_raised = True
+            kodilog(f"Built-in TorrServer reconciliation failed: {error}", level=xbmc.LOGERROR)
         finally:
             if ready or server.started_by_us:
                 # A failed start must not orphan a server that was launched.
                 self._builtin = server
                 self._builtin_endpoint = endpoint
-        if abort_start():
+        # A settings read may be what failed in start(); the next pass will
+        # reconcile endpoint changes. Still honor cancellation and Kodi abort.
+        aborted = self.abortRequested() if start_raised else abort_start()
+        if cancelled or aborted:
             if self._builtin is server:
                 self._stop_builtin_torrserver()
             return
+        if start_raised and server.owned_process_exited:
+            self._stop_builtin_torrserver()
+            if self._builtin is not None:
+                return  # Reconciliation will retry cleanup before counting the crash.
+            child_exited = True
         if ready:
             self._builtin_ready_at = monotonic()
             self._builtin_probe_at = self._builtin_ready_at + _BUILTIN_ECHO_INTERVAL

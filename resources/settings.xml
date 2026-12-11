@@ -600,7 +600,7 @@
         </category>
         <category id="torrserver_category" label="91100">
             <group id="torrserver" label="91164">
-                <setting id="builtin_torrserver" type="boolean" label="91101">
+                <setting id="builtin_torrserver" type="boolean" label="91101" help="91163">
                     <default>false</default>
                     <control type="toggle" />
                 </setting>
@@ -659,6 +659,10 @@
                 </setting>
                 <setting id="torrserver_ssl" type="boolean" label="91108">
                     <default>false</default>
+                    <control type="toggle" />
+                </setting>
+                <setting id="ask_to_delete_torrent" type="boolean" label="91166">
+                    <default>true</default>
                     <control type="toggle" />
                 </setting>
                 <setting id="torrserver_jacktorr_migrated" type="boolean">

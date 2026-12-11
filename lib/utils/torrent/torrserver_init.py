@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from lib.api.jacktorr.jacktorr import TorrServer
+from lib.api.torrserver.client import TorrServer
 from lib.utils.general.utils import get_torrserver_connection
 
 
