@@ -2,7 +2,7 @@
 
 import xbmcgui
 
-from lib.api.jacktorr.jacktorr import TorrServerError
+from lib.api.jacktorr.jacktorr import TorrServerError, notify_if_torrserver_unavailable
 from lib.utils.kodi.utils import (
     execute_builtin,
     kodilog,
@@ -16,10 +16,6 @@ from lib.utils.torrent.torrserver_init import get_torrserver_api
 def torrserver_add(params):
     """Add a magnet/URL or a .torrent file to TorrServer."""
     api = get_torrserver_api()
-    if api is None:
-        notification(translation(91161))
-        return
-
     dialog = xbmcgui.Dialog()
     choice = dialog.select(translation(91077), [translation(91078), translation(91079)])
     if choice not in (0, 1):
@@ -38,8 +34,9 @@ def torrserver_add(params):
 
     try:
         add()
-    except TorrServerError:
-        # TorrServerError already surfaced the failure as a notification.
+    except TorrServerError as error:
+        # Other API errors keep their existing notification behavior.
+        notify_if_torrserver_unavailable(error)
         return
     except Exception as e:
         kodilog(f"torrserver_add failed: {e}")

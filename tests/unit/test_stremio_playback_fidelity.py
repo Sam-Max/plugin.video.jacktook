@@ -88,7 +88,7 @@ def _assert_stremio_runtime_rejected_before_resolution(monkeypatch, data):
     resolvers = [MagicMock() for _ in range(5)]
     debrid_resolver, jacktorr_resolver, torrest_resolver, elementum_resolver, picker = resolvers
     monkeypatch.setattr(player_utils, "get_debrid_url", debrid_resolver)
-    monkeypatch.setattr(player_utils, "get_jacktorr_url", jacktorr_resolver)
+    monkeypatch.setattr(player_utils, "get_torrserver_url", jacktorr_resolver)
     monkeypatch.setattr(player_utils, "get_torrest_url", torrest_resolver)
     monkeypatch.setattr(player_utils, "get_elementum_url", elementum_resolver)
     monkeypatch.setattr(player_utils, "get_torrent_client_selection", picker)
@@ -915,7 +915,7 @@ def test_jacktorr_configured_and_enabled_routes_indexed_torrent_to_its_selector(
     )
     monkeypatch.setattr(
         player_utils,
-        "get_jacktorr_url",
+        "get_torrserver_url",
         lambda magnet, url, data=None: (
             captured.append((magnet, url, data)) or "plugin://jacktorr/selector"
         ),
@@ -1716,7 +1716,7 @@ def test_catalog_serialized_indexed_torrent_does_not_pass_index_to_jacktorr(monk
     monkeypatch.setattr(player_utils, "get_setting", lambda setting: settings.get(setting))
     monkeypatch.setattr(
         player_utils,
-        "get_jacktorr_url",
+        "get_torrserver_url",
         lambda magnet, url, data=None: (
             selector_calls.append((magnet, url, data))
             or "plugin://plugin.video.jacktorr/play_magnet"

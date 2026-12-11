@@ -1,11 +1,11 @@
 from json import dumps
-from typing import Dict, List
+from typing import Dict, List, cast
 from urllib.parse import quote
 
 import requests
 from requests.auth import AuthBase, HTTPBasicAuth
 
-from lib.utils.kodi.utils import notification
+from lib.utils.kodi.utils import notification, translation
 
 
 class _NoAuth(AuthBase):
@@ -191,7 +191,15 @@ class TorrServer:
 
     def get_stream_url(self, link, path, file_id):
         """Returns the stream url"""
-        return f"{self._base_url}/stream/{quote(path)}?link={link}&index={file_id}&play"
+        return self._base_url + self._stream_path(link, path, file_id)
+
+    @staticmethod
+    def _stream_path(link, path, file_id):
+        return f"/stream/{quote(path)}?link={link}&index={file_id}&play"
+
+    def get_stream_text(self, link, path, file_id) -> str:
+        """Fetch a text file from the configured TorrServer connection."""
+        return cast(str, self._get(self._stream_path(link, path, file_id)).text)
 
     def get_playlist(self, link, file_id):
         """Read the M3U playlist TorrServer builds for its external subtitles."""
@@ -263,8 +271,13 @@ class TorrServer:
         return self._request("delete", url, **kwargs)
 
     def _request(self, method, url, *, notify_errors=True, **kwargs):
+        kwargs.setdefault("timeout", (5, 30))
         try:
             return self._session.request(method, self._base_url + url, auth=self._auth, **kwargs)
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            # UI entry points report this once, after any retries. Background
+            # sync, cleanup and optional reads can handle it without a toast.
+            raise TorrServerUnavailableError(str(exc)) from exc
         except Exception as exc:
             if notify_errors:
                 raise TorrServerError(str(exc)) from exc
@@ -281,3 +294,22 @@ class TorrServerError(Exception):
         super().__init__(self.message)
         if notify and status_code is None:
             notification(self.message)
+
+
+class TorrServerUnavailableError(TorrServerError):
+    """The configured TorrServer connection failed or timed out."""
+
+    def __init__(self, message: str):
+        super().__init__(message, notify=False)
+
+
+def notify_if_torrserver_unavailable(error: BaseException) -> bool:
+    """Show setup guidance for connection failures, including failed playback retries."""
+    current = error
+    while True:
+        if isinstance(current, TorrServerUnavailableError):
+            notification(translation(91162))
+            return True
+        if current.__cause__ is None:
+            return False
+        current = current.__cause__

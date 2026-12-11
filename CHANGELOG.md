@@ -1,3 +1,6 @@
+## Unreleased
+- TorrServer: Jacktook now handles torrent playback, library browsing, search history and server settings without the JackTorr add-on. In **Settings → Services**, select **TorrServer (built-in or external)** and turn on **Use built-in TorrServer** on Android arm/arm64 or Linux x64. Jacktook downloads and verifies the binary with SHA256 on first use. The built-in option is off by default; an external TorrServer can still be configured.
+
 ## 1.23.0
 - Torrents: The Torrents menu now offers "Add torrent/magnet" (magnet/URL or .torrent file) and "Torrents" (category listing); the Torznab search entry was removed.
 - Ratings: Movies and shows now show their rating in every list, not only on detailed items.

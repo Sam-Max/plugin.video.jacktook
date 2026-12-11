@@ -149,7 +149,7 @@
                 </setting>
             </group>
             <group id="torrserver" label="91100">
-                <setting id="builtin_torrserver" type="boolean" label="91101">
+                <setting id="builtin_torrserver" type="boolean" label="91101" help="91163">
                     <default>false</default>
                     <control type="toggle" />
                 </setting>

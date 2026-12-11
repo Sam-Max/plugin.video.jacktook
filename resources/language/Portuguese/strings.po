@@ -247,17 +247,9 @@ msgctxt "#30252"
 msgid "Addon Elementum not found - (plugin.video.elementum)"
 msgstr "Addon Elementum não encontrado - (plugin.video.elementum)"
 
-msgctxt "#30253"
-msgid "Addon Jacktorr not found - (plugin.video.jacktorr)"
-msgstr "Addon Jacktorr não encontrado - (plugin.video.jacktorr)"
-
 msgctxt "#30254"
 msgid "Do you want to install Elementum?"
 msgstr "Deseja instalar Elementum?"
-
-msgctxt "#30255"
-msgid "Do you want to install Jacktorr?"
-msgstr "Deseja instalar Jacktorr?"
 
 msgctxt "#30256"
 msgid "Do you want to install Torrest?"
@@ -388,8 +380,8 @@ msgid "Enable"
 msgstr "Ativar"
 
 msgctxt "#30714"
-msgid "Jacktorr"
-msgstr "Jacktorr"
+msgid "TorrServer (built-in or external)"
+msgstr "TorrServer (integrado ou externo)"
 
 msgctxt "#30715"
 msgid "Torrest"
@@ -1428,8 +1420,8 @@ msgid "Torrent (P2P) Configuration"
 msgstr "Torrent (P2P) Configuração"
 
 msgctxt "#30863"
-msgid "Specify the torrent client"
-msgstr "Especificar o cliente de torrent"
+msgid "Choose a torrent client. TorrServer uses Jacktook's built-in server or an external server; JackTorr is not required."
+msgstr "Escolha um cliente de torrent. O TorrServer usa o servidor integrado do Jacktook ou um servidor externo; não é necessário instalar o JackTorr."
 
 msgctxt "#30864"
 msgid "Sources"
@@ -5074,3 +5066,11 @@ msgstr "Aplica agora as opções abaixo ao TorrServer ativo, sem ativar a sincro
 msgctxt "#91161"
 msgid "Could not add the torrent to TorrServer"
 msgstr "Não foi possível adicionar o torrent ao TorrServer"
+
+msgctxt "#91162"
+msgid "TorrServer is unreachable. Enable the built-in server or configure an external TorrServer in Jacktook settings."
+msgstr "Não foi possível ligar ao TorrServer. Ative o servidor integrado ou configure um TorrServer externo nas definições do Jacktook."
+
+msgctxt "#91163"
+msgid "Enable the built-in server on Android (arm/arm64) or Linux (x64). Jacktook downloads it on first use and verifies its SHA256 checksum. Leave this off to use an external TorrServer."
+msgstr "Ative o servidor integrado no Android (arm/arm64) ou Linux (x64). O Jacktook descarrega-o na primeira utilização e verifica a soma SHA256. Deixe esta opção desativada para usar um TorrServer externo."

@@ -53,7 +53,7 @@
 - **Trakt**: Device authorization, library synchronization, list management, scrobbling, and Continue Watching.
 
 ### 🎥 Playback & Engines
-- **Torrent Engines**: Integrated support for **Jacktorr** (TorrServer), **Torrest**, and **Elementum** for seamless P2P streaming, with TorrServer category browsing and richer torrent metadata.
+- **Torrent Engines**: Jacktook plays torrents through **TorrServer** (built-in or external), **Torrest**, or **Elementum**. The Torrents menu includes a library, search history, and server settings.
 - **Debrid Streaming**: Stream directly from your Debrid accounts.
 - **Torbox Cloud**: Browse playable videos in pages of 20; **Next Page (2/5)** shows the destination page and total page count.
   Successful magnet or torrent-file uploads refresh the cached listing. Failed API requests are reported rather than cached as an empty library.
@@ -112,15 +112,23 @@ For the best experience with TMDB Helper, use the following configuration file:
 - [jacktook.select.json](https://raw.githubusercontent.com/Sam-Max/plugin.video.jacktook/master/jacktook.select.json)
 
 
-### 🏗️ External Engines
+### Torrent Engines
 
 If you are not using Debrid services, you can use these engines for P2P streaming:
 
 | Engine | Description | Platform |
 | :--- | :--- | :--- |
-| **Jacktorr** | Advanced TorrServer wrapper | Android / Docker |
+| **TorrServer (built-in or external)** | Jacktook's own TorrServer playback and library | Built-in: Android arm/arm64 and Linux x64; external: any platform that can reach the server |
 | **Torrest** | Lightweight C++ BitTorrent engine | Linux / Docker |
 | **Elementum** | Proven P2P streaming solution | All Kodi platforms |
+
+#### Set up TorrServer
+
+1. In **Jacktook Settings → Services → Torrent (P2P) Configuration**, enable torrent playback and select **TorrServer (built-in or external)** as the torrent client.
+2. In **Services → TorrServer**, turn on **Use built-in TorrServer** on Android arm/arm64 or Linux x64. This is off by default. Jacktook downloads the binary on first use and verifies it against a pinned SHA256 checksum before running it. It reuses any TorrServer already responding on the built-in port (5665 by default).
+3. To use an **external TorrServer** instead, leave the built-in option off and enter the server host and port in the same section. Set the username, password and HTTPS option if the server requires them. Use this mode on platforms without built-in support.
+
+JackTorr is no longer required. If it is installed, Jacktook imports its connection settings once to preserve your existing setup.
 
 ---
 

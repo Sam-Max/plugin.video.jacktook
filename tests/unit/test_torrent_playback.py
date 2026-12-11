@@ -303,12 +303,13 @@ def _status_response(code=200, **payload):
 @pytest.mark.parametrize(("failures", "message"), [
     ([429, 503, None], None),
     ([404], "TorrServer /stream returned HTTP 404"),
-    ([None, None, None, None], "stream disconnected"),
+    ([None, None, None, None], "TorrServer connection help"),
 ])
 def test_playback_poll_retry_policy(playback, monkeypatch, sync_preload, operation, failures, message):
     invoke, _, _, progress, item, resolved, _ = playback
     notify = Mock()
     monkeypatch.setattr("lib.api.jacktorr.jacktorr.notification", notify)
+    monkeypatch.setattr("lib.api.jacktorr.jacktorr.translation", lambda _: "TorrServer connection help")
     monkeypatch.setattr("lib.torrent_playback.playback.notification", notify)
     pending = iter(failures)
     target_calls = Mock()

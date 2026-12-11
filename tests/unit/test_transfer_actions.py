@@ -11,7 +11,7 @@ def test_add_source_to_torrserver_uses_magnet_when_available():
     api = MagicMock()
     api.add_magnet.return_value = "abc123"
 
-    with patch.object(torrserver_utils, "JACKTORR_ADDON", True), patch.object(
+    with patch.object(
         torrserver_utils, "get_torrserver_api", return_value=api
     ), patch.object(torrserver_utils, "notification") as notification:
         result = torrserver_utils.add_source_to_torrserver(
@@ -27,7 +27,7 @@ def test_add_source_to_torrserver_normalizes_category_mode():
     api = MagicMock()
     api.add_magnet.return_value = "abc123"
 
-    with patch.object(torrserver_utils, "JACKTORR_ADDON", True), patch.object(
+    with patch.object(
         torrserver_utils, "get_torrserver_api", return_value=api
     ), patch.object(torrserver_utils, "notification"):
         torrserver_utils.add_source_to_torrserver(
@@ -43,7 +43,7 @@ def test_add_source_to_torrserver_omits_invalid_category():
     api = MagicMock()
     api.add_magnet.return_value = "abc123"
 
-    with patch.object(torrserver_utils, "JACKTORR_ADDON", True), patch.object(
+    with patch.object(
         torrserver_utils, "get_torrserver_api", return_value=api
     ), patch.object(torrserver_utils, "notification"):
         torrserver_utils.add_source_to_torrserver(
@@ -58,7 +58,7 @@ def test_add_source_to_torrserver_saves_metadata_under_returned_and_source_hashe
     api.add_magnet.return_value = "RETURNEDHASH"
     data = '{"title": "Test Movie", "ids": {"imdb_id": "tt123"}}'
 
-    with patch.object(torrserver_utils, "JACKTORR_ADDON", True), patch.object(
+    with patch.object(
         torrserver_utils, "get_torrserver_api", return_value=api
     ), patch.object(torrserver_utils, "notification"), patch.object(
         torrserver_utils, "get_info_hash_from_magnet", return_value="MAGNETHASH"
@@ -77,8 +77,6 @@ def test_add_source_to_torrserver_saves_metadata_under_returned_and_source_hashe
     assert saved_hashes == ["returnedhash", "sourcehash", "magnethash"]
     assert all(call.args[1]["ids"]["imdb_id"] == "tt123" for call in mock_save.call_args_list)
     assert [call.args[1] for call in mock_display_save.call_args_list] == [
-        "sourcehash",
-        "magnethash",
         "returnedhash",
         "sourcehash",
         "magnethash",
@@ -92,7 +90,7 @@ def test_add_source_to_torrserver_uploads_torrent_file_from_url():
     response.content = b"torrent-bytes"
     response.raise_for_status.return_value = None
 
-    with patch.object(torrserver_utils, "JACKTORR_ADDON", True), patch.object(
+    with patch.object(
         torrserver_utils, "get_torrserver_api", return_value=api
     ), patch.object(torrserver_utils.requests, "get", return_value=response) as http_get:
         result = torrserver_utils.add_source_to_torrserver(url="https://example.com/test.torrent")
@@ -109,7 +107,7 @@ def test_add_source_to_torrserver_prefers_torrent_url_over_magnet():
     response.content = b"torrent-bytes"
     response.raise_for_status.return_value = None
 
-    with patch.object(torrserver_utils, "JACKTORR_ADDON", True), patch.object(
+    with patch.object(
         torrserver_utils, "get_torrserver_api", return_value=api
     ), patch.object(torrserver_utils.requests, "get", return_value=response):
         result = torrserver_utils.add_source_to_torrserver(
@@ -126,7 +124,7 @@ def test_add_source_to_torrserver_falls_back_to_magnet_when_url_fails():
     api = MagicMock()
     api.add_magnet.return_value = "abc123"
 
-    with patch.object(torrserver_utils, "JACKTORR_ADDON", True), patch.object(
+    with patch.object(
         torrserver_utils, "get_torrserver_api", return_value=api
     ), patch.object(torrserver_utils.requests, "get", side_effect=Exception("network")):
         result = torrserver_utils.add_source_to_torrserver(

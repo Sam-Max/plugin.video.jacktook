@@ -154,7 +154,7 @@ def test_jacktorr_playback_saves_metadata_under_infohash_and_magnet_hash():
     with patch(
         "lib.utils.general.utils.get_info_hash_from_magnet", return_value="MAGNETHASH"
     ), patch("lib.utils.torrent.torrserver_utils.save_torrent_meta") as mock_save:
-        url = utils.get_jacktorr_url("magnet:?xt=urn:btih:MAGNETHASH", "", data=data)
+        url = utils.get_torrserver_url("magnet:?xt=urn:btih:MAGNETHASH", "", data=data)
 
     assert url.startswith("plugin://plugin.video.jacktook/?action=play_magnet&")
     saved_hashes = [call.args[0] for call in mock_save.call_args_list]
@@ -177,7 +177,7 @@ def test_jacktorr_playback_deduplicates_matching_infohash_and_magnet_hash():
     with patch(
         "lib.utils.general.utils.get_info_hash_from_magnet", return_value="SAMEHASH"
     ), patch("lib.utils.torrent.torrserver_utils.save_torrent_meta") as mock_save:
-        utils.get_jacktorr_url("magnet:?xt=urn:btih:SAMEHASH", "", data=data)
+        utils.get_torrserver_url("magnet:?xt=urn:btih:SAMEHASH", "", data=data)
 
     mock_save.assert_called_once()
     assert mock_save.call_args.args[0] == "SAMEHASH"
@@ -199,7 +199,7 @@ def test_jacktorr_url_includes_poster_param_when_poster_in_data():
     with patch(
         "lib.utils.general.utils.get_info_hash_from_magnet", return_value="MAGNETHASH"
     ), patch("lib.utils.torrent.torrserver_utils.save_torrent_meta"):
-        url = utils.get_jacktorr_url("magnet:?xt=urn:btih:MAGNETHASH", "", data=data)
+        url = utils.get_torrserver_url("magnet:?xt=urn:btih:MAGNETHASH", "", data=data)
 
     assert url.startswith("plugin://plugin.video.jacktook/?action=play_magnet&")
     assert parse_qs(urlsplit(url).query)["poster"] == [poster]
@@ -219,7 +219,7 @@ def test_jacktorr_url_omits_poster_param_when_poster_absent_from_data():
     with patch(
         "lib.utils.general.utils.get_info_hash_from_magnet", return_value="MAGNETHASH"
     ), patch("lib.utils.torrent.torrserver_utils.save_torrent_meta"):
-        url = utils.get_jacktorr_url("magnet:?xt=urn:btih:MAGNETHASH", "", data=data)
+        url = utils.get_torrserver_url("magnet:?xt=urn:btih:MAGNETHASH", "", data=data)
 
     assert url.startswith("plugin://plugin.video.jacktook/?action=play_magnet&")
     assert "poster=" not in url
@@ -241,7 +241,7 @@ def test_jacktorr_url_includes_poster_param_on_play_url_variant():
     with patch(
         "lib.utils.general.utils.get_info_hash_from_magnet", return_value="MAGNETHASH"
     ), patch("lib.utils.torrent.torrserver_utils.save_torrent_meta"):
-        url = utils.get_jacktorr_url("", "https://example.com/file.torrent", data=data)
+        url = utils.get_torrserver_url("", "https://example.com/file.torrent", data=data)
 
     assert url.startswith("plugin://plugin.video.jacktook/?action=torrserver_play_url&")
     assert parse_qs(urlsplit(url).query)["poster"] == [poster]
@@ -262,7 +262,7 @@ def test_jacktorr_url_forwards_encoded_title_and_description(magnet, url, route)
     with patch(
         "lib.utils.torrent.torrserver_utils.save_torrent_meta"
     ):
-        jacktorr_url = utils.get_jacktorr_url(
+        jacktorr_url = utils.get_torrserver_url(
             magnet,
             url,
             {"title": title, "description": description},
@@ -283,7 +283,7 @@ def test_jacktorr_url_round_trips_unicode_html_description():
     with patch(
         "lib.utils.torrent.torrserver_utils.save_torrent_meta"
     ):
-        jacktorr_url = utils.get_jacktorr_url(
+        jacktorr_url = utils.get_torrserver_url(
             "magnet:?xt=urn:btih:MAGNETHASH",
             "",
             {"description": description},
@@ -308,7 +308,7 @@ def test_jacktorr_url_forwards_normalized_recognized_category(mode, category):
     with patch(
         "lib.utils.torrent.torrserver_utils.save_torrent_meta"
     ):
-        jacktorr_url = utils.get_jacktorr_url(
+        jacktorr_url = utils.get_torrserver_url(
             "magnet:?xt=urn:btih:MAGNETHASH", "", {"mode": mode}
         )
 
@@ -325,7 +325,7 @@ def test_jacktorr_url_omits_missing_or_unknown_category(data):
     with patch(
         "lib.utils.torrent.torrserver_utils.save_torrent_meta"
     ):
-        jacktorr_url = utils.get_jacktorr_url("", "https://example.com/file.torrent", data)
+        jacktorr_url = utils.get_torrserver_url("", "https://example.com/file.torrent", data)
 
     assert "category" not in parse_qs(urlsplit(jacktorr_url).query)
 
@@ -337,7 +337,7 @@ def test_jacktorr_url_forwards_season_and_episode_to_play_magnet():
     with patch(
         "lib.utils.general.utils.get_info_hash_from_magnet", return_value="MAGNETHASH"
     ), patch("lib.utils.torrent.torrserver_utils.save_torrent_meta"):
-        url = utils.get_jacktorr_url(magnet, "", {"tv_data": {"season": 4, "episode": 2}})
+        url = utils.get_torrserver_url(magnet, "", {"tv_data": {"season": 4, "episode": 2}})
 
     assert parse_qs(urlsplit(url).query) == {
         "action": ["play_magnet"], "magnet": [magnet], "season": ["4"], "episode": ["2"],
@@ -351,7 +351,7 @@ def test_jacktorr_url_forwards_season_and_episode_to_play_url():
     with patch(
         "lib.utils.torrent.torrserver_utils.save_torrent_meta"
     ):
-        url = utils.get_jacktorr_url(
+        url = utils.get_torrserver_url(
             "", torrent_url, {"tv_data": {"season": "04", "episode": "02"}}
         )
 
@@ -378,7 +378,7 @@ def test_jacktorr_url_omits_invalid_or_incomplete_season_episode(data):
     with patch(
         "lib.utils.torrent.torrserver_utils.save_torrent_meta"
     ):
-        url = utils.get_jacktorr_url("", "https://example.com/file.torrent", data)
+        url = utils.get_torrserver_url("", "https://example.com/file.torrent", data)
 
     assert "season=" not in url
     assert "episode=" not in url

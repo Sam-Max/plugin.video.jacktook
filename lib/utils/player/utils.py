@@ -219,17 +219,20 @@ def get_torrent_url_for_client(
         return get_torrest_url(magnet, url)
     elif torrent_client in [Players.ELEMENTUM]:
         return get_elementum_url(magnet, url, mode, ids, data=data)
-    elif torrent_client in [Players.JACKTORR]:
-        jacktorr_data = dict(data or {})
-        jacktorr_data.pop("file_idx", None)
-        jacktorr_data.pop("fileIdx", None)
-        return get_jacktorr_url(magnet, url, data=jacktorr_data)
+    elif torrent_client == Players.JACKTORR:
+        torrserver_data = dict(data or {})
+        torrserver_data.pop("file_idx", None)
+        torrserver_data.pop("fileIdx", None)
+        return get_torrserver_url(magnet, url, data=torrserver_data)
     else:
         raise TorrentException(f"Unknown torrent client selected: {torrent_client}")
 
 
 def get_torrent_client_selection(magnet: str, url: str, mode: str, ids: Any) -> Optional[str]:
-    chosen_client = Dialog().select(translation(90341), torrent_clients)
+    labels = [
+        translation(30714) if client == Players.JACKTORR else client for client in torrent_clients
+    ]
+    chosen_client = Dialog().select(translation(90341), labels)
     if chosen_client < 0:
         return None
     return torrent_clients[chosen_client]
@@ -380,16 +383,18 @@ def build_elementum_pack_next_playback(
     return next_data
 
 
-def get_jacktorr_url(magnet: str, url: str, data: Optional[Dict[str, Any]] = None) -> Optional[str]:
+def get_torrserver_url(
+    magnet: str, url: str, data: Optional[Dict[str, Any]] = None,
+) -> Optional[str]:
     kodilog(
         f"Preparing TorrServer URL with magnet={summarize_locator_for_log(magnet)!r}, "
         f"url={summarize_locator_for_log(url)!r}, has_magnet={bool(magnet)}, has_url={bool(url)}",
         level=LOGDEBUG,
     )
     data = data or {}
-    _save_jacktorr_playback_metadata(magnet, data)
+    _save_torrserver_playback_metadata(magnet, data)
     params = {key: data[key] for key in ("poster", "title", "description") if data.get(key)}
-    category = _get_jacktorr_category(data.get("mode"))
+    category = _get_torrserver_category(data.get("mode"))
     if category:
         params["category"] = category
     tv_data = data.get("tv_data")
@@ -406,10 +411,10 @@ def get_jacktorr_url(magnet: str, url: str, data: Optional[Dict[str, Any]] = Non
     if url:
         return build_url("torrserver_play_url", url=url, **params)
     kodilog("TorrServer playback failed due to empty magnet and url", level=LOGDEBUG)
-    raise TorrentException("No magnet or url found for Jacktorr playback")
+    raise TorrentException("No magnet or url found for TorrServer playback")
 
 
-def _get_jacktorr_category(mode: Any) -> Optional[str]:
+def _get_torrserver_category(mode: Any) -> Optional[str]:
     if not isinstance(mode, str):
         return None
     category = mode.strip().lower()
@@ -418,9 +423,9 @@ def _get_jacktorr_category(mode: Any) -> Optional[str]:
     return category if category in {"movie", "tv", "music", "other"} else None
 
 
-def _save_jacktorr_playback_metadata(magnet: str, data: Dict[str, Any]) -> None:
-    ids = data.get("ids") if isinstance(data.get("ids"), dict) else {}
-    ids.get("imdb_id")
+def _save_torrserver_playback_metadata(magnet: str, data: Dict[str, Any]) -> None:
+    raw_ids = data.get("ids")
+    ids = raw_ids if isinstance(raw_ids, dict) else {}
     mode = data.get("mode", "")
     tv_data = data.get("tv_data") or {}
     title = data.get("title", "")
@@ -444,10 +449,10 @@ def _save_jacktorr_playback_metadata(magnet: str, data: Dict[str, Any]) -> None:
             if magnet_hash and magnet_hash not in hash_candidates:
                 hash_candidates.append(magnet_hash)
         except Exception as exc:
-            kodilog(f"Failed to extract Jacktorr playback metadata hash from magnet: {exc}")
+            kodilog(f"Failed to extract TorrServer playback metadata hash from magnet: {exc}")
 
     if not hash_candidates:
-        kodilog("Jacktorr playback metadata not saved: no info_hash or magnet hash")
+        kodilog("TorrServer playback metadata not saved: no info_hash or magnet hash")
         return
 
     try:
@@ -456,7 +461,7 @@ def _save_jacktorr_playback_metadata(magnet: str, data: Dict[str, Any]) -> None:
         for hash_candidate in hash_candidates:
             save_torrent_meta(hash_candidate, meta)
     except Exception as exc:
-        kodilog(f"Failed to save Jacktorr playback metadata: {exc}")
+        kodilog(f"Failed to save TorrServer playback metadata: {exc}")
 
 
 def get_torrest_url(magnet: str, url: str) -> Optional[str]:
