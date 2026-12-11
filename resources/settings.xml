@@ -661,6 +661,10 @@
                     <default>false</default>
                     <control type="toggle" />
                 </setting>
+                <setting id="ask_to_delete_torrent" type="boolean" label="91166">
+                    <default>true</default>
+                    <control type="toggle" />
+                </setting>
                 <setting id="torrserver_jacktorr_migrated" type="boolean">
                     <visible>false</visible>
                     <default>false</default>

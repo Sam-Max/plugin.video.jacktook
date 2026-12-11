@@ -5081,3 +5081,15 @@ msgstr "Conexão"
 msgctxt "#91165"
 msgid "Daemon"
 msgstr "Daemon"
+
+msgctxt "#91166"
+msgid "Ask to remove torrent after streaming"
+msgstr "Perguntar se deseja remover o torrent após a reprodução"
+
+msgctxt "#91167"
+msgid "Remove this torrent from TorrServer?"
+msgstr "Deseja remover este torrent do TorrServer?"
+
+msgctxt "#91168"
+msgid "Remove torrent"
+msgstr "Remover torrent"

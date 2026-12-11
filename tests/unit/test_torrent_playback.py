@@ -2,7 +2,7 @@ import gzip
 import sys
 from io import BytesIO
 from threading import Event
-from unittest.mock import MagicMock, Mock
+from unittest.mock import MagicMock, Mock, PropertyMock, call
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
@@ -16,7 +16,7 @@ from lib.api.jacktorr.jacktorr import TorrServer
 from lib.torrent_playback import buffering, player
 from lib.utils.kodi import utils as kodi
 from lib.utils.player import utils as player_utils
-from lib.utils.torrent import torrserver_init
+from lib.utils.torrent import display_metadata, torrserver_init
 
 
 @pytest.fixture(autouse=True)
@@ -75,6 +75,11 @@ def playback(monkeypatch):
     monkeypatch.setattr(xbmcgui, "ListItem", Mock(return_value=item))
     monkeypatch.setattr(xbmcplugin, "setResolvedUrl", resolved)
     monkeypatch.setattr(kodi, "Window", lambda window_id: window)
+    get_setting = kodi.get_setting
+    monkeypatch.setattr(
+        kodi, "get_setting",
+        lambda key, default=None: False if key == "ask_to_delete_torrent" else get_setting(key, default),
+    )
     core_route = Mock()
     monkeypatch.setattr(router, "_route_core", core_route)
 
@@ -206,6 +211,164 @@ def test_play_magnet_selects_episode_without_guessing(playback, monkeypatch, pat
     resolved.assert_called_once_with(42, True, item)
 
 
+@pytest.fixture
+def stop_prompt(playback, monkeypatch):
+    invoke, api, _, _, item, resolved, _ = playback
+    api._base_url = "http://server:80"
+    api.get_torrent_file_info.return_value = {"preloaded_bytes": 1, "preload_size": 1}
+    api.remove_torrent.return_value = Mock(status_code=200)
+    settings = Mock(return_value=True)
+    monkeypatch.setattr(kodi, "get_setting", settings)
+    translations = {
+        91162: "TorrServer connection help",
+        91167: "Remove this torrent from TorrServer?",
+        91168: "Remove torrent",
+    }
+    monkeypatch.setattr(kodi.ADDON, "getLocalizedString", translations.__getitem__)
+    prompt, delete_metadata, builtin, folder, notify = (
+        Mock(return_value=False), Mock(), Mock(), Mock(), Mock(),
+    )
+    monkeypatch.setattr(xbmcgui.Dialog, "yesno", prompt)
+    monkeypatch.setattr(display_metadata, "delete_display_metadata", delete_metadata)
+    monkeypatch.setattr(xbmc, "executebuiltin", builtin)
+    # Ignore busy-window cleanup before Kodi accepts the resolved stream.
+    resolved.side_effect = lambda *_: builtin.reset_mock()
+    monkeypatch.setattr(xbmc, "getInfoLabel", folder)
+    monkeypatch.setattr(xbmc, "getCondVisibility", Mock(return_value=False))
+    monkeypatch.setattr("lib.api.jacktorr.jacktorr.notification", notify)
+    monkeypatch.setattr("lib.torrent_playback.playback.notification", notify)
+    xbmc.Player().isPlaying.side_effect = [False, True, True, False]
+
+    def play():
+        invoke("buffer_and_play", info_hash="abc", file_id=2, path="video.mkv")
+        resolved.assert_called_once_with(42, True, item)
+        api.drop_torrent.assert_not_called()
+
+    return play, api, settings, prompt, delete_metadata, builtin, folder, notify
+
+
+def test_stop_prompt_waits_for_playback_and_busy_dialog(stop_prompt):
+    play, api, settings, prompt, delete_metadata, builtin, folder, notify = stop_prompt
+
+    def busy(condition):
+        if "busydialog" in condition:
+            prompt.assert_not_called()
+            return xbmc.getCondVisibility.call_count == 2
+        return False
+
+    xbmc.getCondVisibility.side_effect = busy
+
+    observed = Mock(return_value=False)
+    prompt.side_effect = lambda *_: observed(
+        xbmc.Player().isPlaying.call_count, xbmc.Monitor().waitForAbort.call_args_list.copy(),
+    )
+    play()
+
+    prompt.assert_called_once_with("Remove torrent", "Remove this torrent from TorrServer?")
+    observed.assert_called_once_with(4, [call(0.5), call(0.2), call(0.5), call(0.1)])
+    assert call("ask_to_delete_torrent", True) in settings.call_args_list
+    api.remove_torrent.assert_not_called()
+    delete_metadata.assert_not_called()
+    builtin.assert_not_called()
+    folder.assert_not_called()
+    notify.assert_not_called()
+
+
+def test_stop_prompt_busy_wait_is_bounded(stop_prompt):
+    play, _, _, prompt, *_ = stop_prompt
+    xbmc.getCondVisibility.side_effect = lambda condition: "busydialog" in condition
+
+    play()
+
+    prompt.assert_called_once_with("Remove torrent", "Remove this torrent from TorrServer?")
+    assert xbmc.Monitor().waitForAbort.call_args_list.count(call(0.1)) == 100
+
+
+@pytest.mark.parametrize(("folder_action", "params", "navigation"), [
+    ("torrent_files", {"info_hash": "abc"}, [call("Action(Back)", False)]),
+    ("torrents", {"category": "Sci & Fi"}, [call("Container.Refresh")]),
+    ("torrents", {"uncategorized": True}, [call("Container.Refresh")]),
+    ("torrents", {"list": True}, [call("Container.Refresh")]),
+    ("torrserver_all", {}, [call("Container.Refresh")]),
+    ("torrent_files", {"info_hash": "other"}, []),
+    ("search", {}, []),
+])
+def test_confirming_stop_removes_torrent_and_updates_current_folder(
+    stop_prompt, folder_action, params, navigation,
+):
+    play, api, _, prompt, delete_metadata, builtin, folder, notify = stop_prompt
+    prompt.return_value = True
+    folder.return_value = kodi.build_url(folder_action, **params)
+    effects = Mock()
+    effects.attach_mock(api.remove_torrent, "remove")
+    effects.attach_mock(delete_metadata, "delete_metadata")
+    effects.attach_mock(builtin, "builtin")
+
+    play()
+
+    prompt.assert_called_once_with("Remove torrent", "Remove this torrent from TorrServer?")
+    assert effects.mock_calls == [
+        call.builtin("Dialog.Close(busydialognocancel)", False),
+        call.builtin("Dialog.Close(busydialog)", False),
+        call.remove("abc"),
+        call.delete_metadata("http://server:80", "abc"),
+        *[call.builtin(*effect.args) for effect in navigation],
+    ]
+    folder.assert_called_once_with("Container.FolderPath")
+    notify.assert_not_called()
+
+
+@pytest.mark.parametrize("reason", ["disabled", "never-started", "abort"])
+def test_stop_prompt_skipped(stop_prompt, monkeypatch, reason):
+    play, api, settings, prompt, delete_metadata, builtin, folder, notify = stop_prompt
+    if reason == "disabled":
+        settings.return_value = False
+    elif reason == "never-started":
+        xbmc.Player().isPlaying.side_effect = None
+        xbmc.Player().isPlaying.return_value = False
+        monkeypatch.setattr(player, "monotonic", Mock(side_effect=[0, 60]))
+    else:
+        xbmc.Monitor().waitForAbort.side_effect = [False, True]
+
+    play()
+
+    prompt.assert_not_called()
+    api.remove_torrent.assert_not_called()
+    delete_metadata.assert_not_called()
+    builtin.assert_not_called()
+    folder.assert_not_called()
+    notify.assert_not_called()
+
+
+@pytest.mark.parametrize("unreachable_at", ["probe", "remove"])
+def test_stop_prompt_unreachable_server_notifies_once(stop_prompt, monkeypatch, unreachable_at):
+    play, api, _, prompt, delete_metadata, builtin, folder, notify = stop_prompt
+    prompt.return_value = True
+
+    def request(method, url, **kwargs):
+        if url.endswith("/echo") and unreachable_at == "remove":
+            return Mock(content=b"TorrServer")
+        raise requests.ConnectionError("TorrServer went offline")
+
+    client = TorrServer("server", 80, "", "", session=Mock(request=Mock(side_effect=request)))
+    probe = PropertyMock(side_effect=lambda: client.torr_version)
+    monkeypatch.setattr(type(api), "torr_version", probe, raising=False)
+    api.remove_torrent.side_effect = client.remove_torrent
+
+    play()
+
+    prompt.assert_called_once_with("Remove torrent", "Remove this torrent from TorrServer?")
+    probe.assert_called_once_with()
+    if unreachable_at == "probe":
+        api.remove_torrent.assert_not_called()
+    else:
+        api.remove_torrent.assert_called_once_with("abc")
+    notify.assert_called_once_with("TorrServer connection help")
+    delete_metadata.assert_not_called()
+    builtin.assert_not_called()
+    folder.assert_not_called()
+
+
 @pytest.mark.parametrize("action", ["play_magnet", "torrserver_play_url", "play_info_hash", "duplicate"])
 @pytest.mark.parametrize(("failure", "message"), [
     ("timeout", "Timed out waiting for torrent metadata"),
@@ -214,6 +377,9 @@ def test_play_magnet_selects_episode_without_guessing(playback, monkeypatch, pat
 ])
 def test_early_failure_drops_only_new_torrents(playback, monkeypatch, action, failure, message):
     invoke, api, _, progress, item, resolved, window = playback
+    monkeypatch.setattr(kodi, "get_setting", Mock(return_value=True))
+    prompt = Mock()
+    monkeypatch.setattr(xbmcgui.Dialog, "yesno", prompt)
     api.add_magnet.return_value = api.add_torrent_obj.return_value = "abc"
     download = MagicMock()
     download.return_value.__enter__.return_value.content = b"torrent"
@@ -254,6 +420,7 @@ def test_early_failure_drops_only_new_torrents(playback, monkeypatch, action, fa
     window.setProperty.assert_called_once_with("plugin.video.jacktook.torrserver.resolution_status.session", "failed")
     api.preload_torrent.assert_not_called()
     api.remove_torrent.assert_not_called()
+    prompt.assert_not_called()
 
 
 @pytest.fixture
