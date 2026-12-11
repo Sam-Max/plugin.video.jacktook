@@ -142,6 +142,8 @@ class BuiltinTorrServer:
                     return True
             remaining = deadline - time.monotonic()
             if remaining <= 0:
+                if linux:
+                    self._backend.check_child()
                 raise TimeoutError(f"server did not become ready within {timeout}s")
             time.sleep(min(0.1 if linux else 0.25, remaining))
         raise InterruptedError("startup aborted")

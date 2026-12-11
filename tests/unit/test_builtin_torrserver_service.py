@@ -11,6 +11,7 @@ import pytest
 import xbmc
 
 from lib import torrserver_builtin
+from lib.torrent_library import daemon_settings
 from lib.utils.kodi import utils as kodi
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,6 +21,10 @@ ROOT = Path(__file__).resolve().parents[2]
 def service(monkeypatch):
     values = {"builtin_torrserver": "true", "builtin_torrserver_port": "5665"}
     monkeypatch.setattr(kodi.ADDON, "getSetting", lambda key: values.get(key, ""))
+    monkeypatch.setattr(
+        kodi.ADDON, "getSettingBool", lambda key: values.get(key) == "true", raising=False
+    )
+    daemon_settings.sync_daemon_settings()  # Reset the service's opt-in sync between tests.
     monkeypatch.setattr(kodi, "JACKTORR_ADDON", None)
 
     steps = []
@@ -297,26 +302,27 @@ def test_migration_exception_does_not_prevent_start_services_or_loop(service, mo
 
 
 def test_reconciliation_exceptions_are_logged_and_loop_recovers(service, monkeypatch, capsys):
-    _, steps, calls, background = service
+    values, steps, calls, background = service
     real_start = torrserver_builtin.BuiltinTorrServer.start
     real_platform = background.platform_key
     monkeypatch.setattr(background, "platform_key", Mock(side_effect=ValueError("bad setting")))
-    monkeypatch.setattr(
-        torrserver_builtin.BuiltinTorrServer, "start", Mock(side_effect=OSError("launch broke"))
-    )
+    failing_start = Mock(side_effect=OSError("launch broke"))
+    monkeypatch.setattr(torrserver_builtin.BuiltinTorrServer, "start", failing_start)
     log = Mock()
     monkeypatch.setattr(background, "kodilog", log)
     steps.extend([
         lambda: monkeypatch.setattr(background, "platform_key", real_platform),
         lambda: monkeypatch.setattr(torrserver_builtin.BuiltinTorrServer, "start", real_start),
+        lambda: values.update(builtin_torrserver_port="5666"),
     ])
     _run()
+    failing_start.assert_called_once_with()
     assert [entry.args[0] for entry in log.call_args_list] == [
         "Built-in TorrServer reconciliation failed: bad setting",
         "Built-in TorrServer reconciliation failed: launch broke",
     ]
     assert all(entry.kwargs == {"level": xbmc.LOGERROR} for entry in log.call_args_list)
-    assert calls == [("wait", 1), ("wait", 1), ("start", get_ident()), ("wait", 1), ("stop", 5665)]
+    assert calls == [("wait", 1)] * 3 + [("start", get_ident()), ("wait", 1), ("stop", 5666)]
     assert capsys.readouterr() == ("", "")
 
 
@@ -441,3 +447,183 @@ _REAL_START = torrserver_builtin.BuiltinTorrServer.start
 _REAL_STOP = torrserver_builtin.BuiltinTorrServer.stop
 _REAL_OWNERSHIP = torrserver_builtin.BuiltinTorrServer.started_by_us
 _REAL_LINUX_RUNNING = torrserver_builtin.LinuxBackend.is_running
+
+
+def test_exit_during_final_echo_probe_uses_crash_budget(service, monkeypatch, tmp_path):
+    _, _, _, background = service
+    _use_real_linux_launcher(monkeypatch, background, tmp_path)
+    clock = SimpleNamespace(now=0.0)
+    monkeypatch.setattr(background, "monotonic", lambda: clock.now)
+    monkeypatch.setattr(torrserver_builtin, "time", SimpleNamespace(
+        monotonic=lambda: clock.now,
+        sleep=lambda delay: setattr(clock, "now", clock.now + delay),
+    ))
+    notify = Mock()
+    monkeypatch.setattr(background, "notification", notify)
+    monkeypatch.setattr(kodi, "notification", notify)
+    child = Mock()
+    child.poll.return_value = None
+    spawn = Mock(return_value=child)
+    monkeypatch.setattr(subprocess, "Popen", spawn)
+
+    def echo(port, timeout=0.5):
+        if spawn.called and clock.now > 14.5:
+            child.poll.return_value = 31
+            clock.now += timeout
+        return False
+
+    monkeypatch.setattr(torrserver_builtin, "echo_ok", echo)
+    monitor = background.JacktookMOnitor()
+    with monitor._builtin_lock:
+        monitor._sync_builtin_torrserver()
+
+    assert clock.now == 15.0
+    assert monitor._builtin_crashes == 1
+    assert monitor._builtin_retry_at == 16.0
+    assert not monitor._builtin_failed
+    assert monitor._builtin is None
+    child.terminate.assert_not_called()
+    notify.assert_called_once_with("Built-in TorrServer: Linux TorrServer exited during startup (31)")
+
+
+def test_service_syncs_daemon_settings_after_reconciliation_outside_lock(
+    service, monkeypatch, tmp_path, capsys
+):
+    values, steps, _, background = service
+    values.update(torrserver_daemon_auto_sync="true")
+    monitor = background.JacktookMOnitor()
+    desired = {"CacheSize": 25, "TorrentsSavePath": str(tmp_path)}
+    current = {"Torznab": [{"URL": "https://example.test"}]}
+    checked_ports = []
+
+    def get_settings():
+        assert not monitor._builtin_lock.locked()
+        assert monitor._builtin.started_by_us
+        checked_ports.append(monitor._builtin.port)
+        return current.copy()
+
+    api = Mock()
+    api.get_settings.side_effect = get_settings
+    api.set_settings.side_effect = current.update
+    monkeypatch.setattr(daemon_settings, "get_torrserver_api", lambda: api)
+    monkeypatch.setattr(daemon_settings, "get_daemon_settings", lambda: desired.copy())
+    steps.extend([
+        lambda: None,
+        lambda: desired.update(CacheSize=50),
+        lambda: values.update(builtin_torrserver_port="5666"),
+        lambda: None,
+    ])
+
+    monitor.run()
+
+    assert checked_ports == [5665, 5665, 5666]
+    assert api.set_settings.call_args_list == [
+        call({**current, "CacheSize": size}) for size in (25, 50)
+    ]
+    assert current == {"Torznab": [{"URL": "https://example.test"}], **desired}
+    assert capsys.readouterr() == ("", "")
+
+
+def test_service_sync_opt_out_does_not_contact_daemon(service, monkeypatch, capsys):
+    _, steps, _, _ = service
+    enabled = Mock(return_value=False)
+    get_api = Mock()
+    monkeypatch.setattr(kodi.ADDON, "getSettingBool", enabled)
+    monkeypatch.setattr(daemon_settings, "get_torrserver_api", get_api)
+    steps.append(lambda: None)
+
+    _run()
+
+    assert enabled.call_args_list == [call("torrserver_daemon_auto_sync")] * 2
+    get_api.assert_not_called()
+    assert capsys.readouterr() == ("", "")
+
+
+def test_daemon_sync_exception_is_logged_and_service_loop_continues(service, monkeypatch, capsys):
+    _, steps, calls, background = service
+    enabled = Mock(side_effect=[OSError("cannot read daemon settings"), False])
+    log = Mock()
+    monkeypatch.setattr(kodi.ADDON, "getSettingBool", enabled)
+    monkeypatch.setattr(background, "kodilog", log)
+    steps.append(lambda: None)
+
+    _run()
+
+    assert enabled.call_args_list == [call("torrserver_daemon_auto_sync")] * 2
+    log.assert_called_once_with(
+        "Built-in TorrServer reconciliation failed: cannot read daemon settings", level=xbmc.LOGERROR
+    )
+    assert calls == [("start", get_ident()), ("wait", 1), ("wait", 1), ("stop", 5665)]
+    assert capsys.readouterr() == ("", "")
+
+
+def test_start_exception_from_settings_check_latches_without_rechecking(service, monkeypatch):
+    _, steps, _, background = service
+    read_port = Mock(side_effect=[5665, OSError("cannot read port"), 5665])
+    launch = Mock(side_effect=lambda server: server._abort_requested())
+    monkeypatch.setattr(background, "get_builtin_torrserver_port", read_port)
+    monkeypatch.setattr(torrserver_builtin.BuiltinTorrServer, "start", lambda server: launch(server))
+    log = Mock()
+    monkeypatch.setattr(background, "kodilog", log)
+    steps.append(lambda: None)
+
+    _run()
+
+    assert launch.call_count == 1
+    assert read_port.call_count == 3
+    log.assert_called_once_with(
+        "Built-in TorrServer reconciliation failed: cannot read port", level=xbmc.LOGERROR
+    )
+
+
+def test_start_exception_with_dead_child_uses_crash_budget(service, monkeypatch, capsys):
+    _, _, _, background = service
+    _restore_linux_lifecycle(monkeypatch)
+    child = Mock()
+    child.poll.return_value = 17
+
+    def start(server):
+        server._backend.process = child
+        raise OSError("readiness failed")
+
+    launch = Mock(side_effect=start)
+    log = Mock()
+    monkeypatch.setattr(torrserver_builtin.BuiltinTorrServer, "start", lambda server: launch(server))
+    monkeypatch.setattr(background, "kodilog", log)
+    monitor = background.JacktookMOnitor()
+    with monitor._builtin_lock:
+        monitor._sync_builtin_torrserver()
+        monitor._sync_builtin_torrserver()
+
+    assert launch.call_count == 1
+    assert monitor._builtin is None
+    assert monitor._builtin_crashes == 1
+    assert monitor._builtin_retry_at == 1.0
+    assert not monitor._builtin_failed
+    child.terminate.assert_not_called()
+    assert log.call_args_list == [
+        call("Built-in TorrServer reconciliation failed: readiness failed", level=xbmc.LOGERROR),
+        call("Built-in TorrServer: Linux child exited; retrying in 1s"),
+    ]
+    assert capsys.readouterr() == ("", "")
+
+
+def test_repeated_reconciliation_error_logs_are_rate_limited(service, monkeypatch, capsys):
+    values, steps, _, background = service
+    values["builtin_torrserver"] = "false"
+    bad = ValueError("bad setting")
+    other = ValueError("different setting")
+    monkeypatch.setattr(
+        background, "platform_key", Mock(side_effect=[bad] * 31 + [other, None, other])
+    )
+    log = Mock()
+    monkeypatch.setattr(background, "kodilog", log)
+    steps.extend([lambda: None] * 33)
+
+    _run()
+
+    assert log.call_args_list == [
+        call(f"Built-in TorrServer reconciliation failed: {error}", level=xbmc.LOGERROR)
+        for error in (bad, bad, other, other)
+    ]
+    assert capsys.readouterr() == ("", "")
