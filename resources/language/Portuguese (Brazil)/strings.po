@@ -4861,3 +4861,215 @@ msgstr "Senha do TorrServer externo"
 msgctxt "#91108"
 msgid "Use HTTPS for external TorrServer"
 msgstr "Usar HTTPS para o TorrServer externo"
+
+msgctxt "#91109"
+msgid "All Torrents"
+msgstr "Todos os torrents"
+
+msgctxt "#91110"
+msgid "Set poster"
+msgstr "Definir poster"
+
+msgctxt "#91111"
+msgid "Enter poster URL"
+msgstr "Insira a URL do poster"
+
+msgctxt "#91112"
+msgid "Set category"
+msgstr "Definir categoria"
+
+msgctxt "#91113"
+msgid "Enter category"
+msgstr "Insira a categoria"
+
+msgctxt "#91114"
+msgid "Rutor search"
+msgstr "Pesquisa Rutor"
+
+msgctxt "#91115"
+msgid "Torznab search"
+msgstr "Pesquisa Torznab"
+
+msgctxt "#91116"
+msgid "New search"
+msgstr "New search"
+
+msgctxt "#91117"
+msgid "Clear history"
+msgstr "Clear history"
+
+msgctxt "#91118"
+msgid "Search torrents"
+msgstr "Buscar torrents"
+
+msgctxt "#91119"
+msgid "No results"
+msgstr "Sem resultados"
+
+msgctxt "#91120"
+msgid "Apply settings to TorrServer"
+msgstr "Aplicar configurações ao TorrServer"
+
+msgctxt "#91121"
+msgid "Could not apply TorrServer settings"
+msgstr "Não foi possível aplicar as configurações do TorrServer"
+
+msgctxt "#91122"
+msgid "TorrServer settings applied"
+msgstr "Configurações do TorrServer aplicadas"
+
+msgctxt "#91123"
+msgid "Could not load the TorrServer library"
+msgstr "Não foi possível carregar a biblioteca do TorrServer"
+
+msgctxt "#91124"
+msgid "Could not update the torrent"
+msgstr "Não foi possível atualizar o torrent"
+
+msgctxt "#91125"
+msgid "TorrServer search failed"
+msgstr "A busca no TorrServer falhou"
+
+msgctxt "#91126"
+msgid "No results (check that Rutor search is enabled in TorrServer)"
+msgstr "Sem resultados (verifique se a busca Rutor está ativa no TorrServer)"
+
+msgctxt "#91127"
+msgid "No results (check that Torznab search is enabled in TorrServer)"
+msgstr "Nenhum resultado (verifique se a pesquisa Torznab está ativada no TorrServer)"
+
+msgctxt "#91128"
+msgid "Automatically sync daemon settings"
+msgstr "Sincronizar automaticamente as configurações do servidor"
+
+msgctxt "#91129"
+msgid "Apply the options below to the active TorrServer at startup and when they change."
+msgstr "Aplica as opções abaixo ao TorrServer ativo na inicialização e quando forem alteradas."
+
+msgctxt "#91130"
+msgid "TorrServer daemon settings"
+msgstr "Configurações do servidor TorrServer"
+
+msgctxt "#91131"
+msgid "Cache size (MB)"
+msgstr "Tamanho do buffer (B)"
+
+msgctxt "#91132"
+msgid "ReaderReadAHead"
+msgstr "Porto em escuta"
+
+msgctxt "#91133"
+msgid "Preload Cache (%)"
+msgstr "Interfaces em escuta"
+
+msgctxt "#91134"
+msgid "Enable IPv6"
+msgstr "User-Agent"
+
+msgctxt "#91135"
+msgid "Disable TCP"
+msgstr "Proxy"
+
+msgctxt "#91136"
+msgid "Disable UTP"
+msgstr "Tipo de proxy"
+
+msgctxt "#91137"
+msgid "Disable PEX"
+msgstr "Disable PEX"
+
+msgctxt "#91138"
+msgid "Disable UPNP"
+msgstr "Desativar UPNP"
+
+msgctxt "#91139"
+msgid "Disable DHT"
+msgstr "Desativar DHT"
+
+msgctxt "#91140"
+msgid "Disable Upload"
+msgstr "Disable Upload"
+
+msgctxt "#91141"
+msgid "Force Encrypt"
+msgstr "Política de encriptação"
+
+msgctxt "#91142"
+msgid "RetrackersMode"
+msgstr "RetrackersMode"
+
+msgctxt "#91143"
+msgid "Max download rate (B/s)"
+msgstr "Taxa máxima de download (B/s)"
+
+msgctxt "#91144"
+msgid "Max upload rate (B/s)"
+msgstr "Taxa máxima de upload (B/s)"
+
+msgctxt "#91145"
+msgid "Connections limit"
+msgstr "Limite de conexões"
+
+msgctxt "#91146"
+msgid "Peers Listen Port"
+msgstr "Limite do rácio de partilha (percentagem)"
+
+msgctxt "#91147"
+msgid "DhtConnectionLimit"
+msgstr "Limite do rácio de tempo de seed (percentagem)"
+
+msgctxt "#91148"
+msgid "TorrentDisconnectTimeout"
+msgstr "Tempo limite de seed (segundos)"
+
+msgctxt "#91149"
+msgid "Use Disk"
+msgstr "Use Disk"
+
+msgctxt "#91150"
+msgid "Download path"
+msgstr "Pasta de download"
+
+msgctxt "#91151"
+msgid "RemoveCacheOnDrop"
+msgstr "RemoveCacheOnDrop"
+
+msgctxt "#91152"
+msgid "Enable Debug"
+msgstr "Enable Debug"
+
+msgctxt "#91153"
+msgid "Enable DLNA"
+msgstr "Número máximo de torrents em download simultâneamente"
+
+msgctxt "#91154"
+msgid "Enable RutorSearch"
+msgstr "Número máximo de torrents a semear em simultâneo"
+
+msgctxt "#91155"
+msgid "Enable Torznab Search"
+msgstr "Habilitar pesquisa Torznab"
+
+msgctxt "#91156"
+msgid "Not add"
+msgstr "Ativar configurações de armazenamento afinadas"
+
+msgctxt "#91157"
+msgid "Add"
+msgstr "Limitar taxas depois do buffering"
+
+msgctxt "#91158"
+msgid "Remove"
+msgstr "Ativada"
+
+msgctxt "#91159"
+msgid "Replace"
+msgstr "Desativada"
+
+msgctxt "#91160"
+msgid "Apply the options below to the active TorrServer now, without enabling automatic sync."
+msgstr "Aplica agora as opções abaixo ao TorrServer ativo, sem ativar a sincronização automática."
+
+msgctxt "#91161"
+msgid "Could not add the torrent to TorrServer"
+msgstr "Não foi possível adicionar o torrent ao TorrServer"

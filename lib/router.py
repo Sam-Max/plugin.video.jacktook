@@ -55,6 +55,11 @@ _TORRSERVER_ACTIONS = PLAYBACK_ACTIONS | frozenset(
     {
         "torrents",
         "torrserver_add",
+        "torrserver_all",
+        "torrserver_search",
+        "torrserver_new_search",
+        "torrserver_clear_search_history",
+        "torrserver_apply_settings",
         "torrent_action",
         "torrent_files",
         "torrentio_selection",
@@ -674,14 +679,30 @@ def _route_torrserver(action, params):
             "download_and_play_subtitles": download_and_play_subtitles,
         }
         actions[action](params)
-    elif action == "torrents":
-        from lib.navigation import torrents
+    elif action in ("torrents", "torrserver_all", "torrserver_add"):
+        from lib.navigation import all_torrents, torrents, torrserver_add
 
-        torrents(params)
-    elif action == "torrserver_add":
-        from lib.navigation import torrserver_add
+        actions = {
+            "torrents": torrents,
+            "torrserver_all": all_torrents,
+            "torrserver_add": torrserver_add,
+        }
+        actions[action](params)
+    elif action in (
+        "torrserver_search", "torrserver_new_search", "torrserver_clear_search_history",
+    ):
+        from lib.torrent_library.search import clear_search_history, new_search, search_torrents
 
-        torrserver_add(params)
+        actions = {
+            "torrserver_search": search_torrents,
+            "torrserver_new_search": new_search,
+            "torrserver_clear_search_history": clear_search_history,
+        }
+        actions[action](params)
+    elif action == "torrserver_apply_settings":
+        from lib.torrent_library.daemon_settings import apply_settings
+
+        apply_settings(params)
     elif action == "torrentio_selection":
         from lib.navigation import torrentio_selection
 

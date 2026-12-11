@@ -4861,3 +4861,215 @@ msgstr "Пароль внешнего TorrServer"
 msgctxt "#91108"
 msgid "Use HTTPS for external TorrServer"
 msgstr "Использовать HTTPS для внешнего TorrServer"
+
+msgctxt "#91109"
+msgid "All Torrents"
+msgstr "Все торренты"
+
+msgctxt "#91110"
+msgid "Set poster"
+msgstr "Задать постер"
+
+msgctxt "#91111"
+msgid "Enter poster URL"
+msgstr "Введите URL постера"
+
+msgctxt "#91112"
+msgid "Set category"
+msgstr "Задать категорию"
+
+msgctxt "#91113"
+msgid "Enter category"
+msgstr "Введите категорию"
+
+msgctxt "#91114"
+msgid "Rutor search"
+msgstr "Поиск Rutor"
+
+msgctxt "#91115"
+msgid "Torznab search"
+msgstr "Поиск Torznab"
+
+msgctxt "#91116"
+msgid "New search"
+msgstr "New search"
+
+msgctxt "#91117"
+msgid "Clear history"
+msgstr "Clear history"
+
+msgctxt "#91118"
+msgid "Search torrents"
+msgstr "Поиск торрентов"
+
+msgctxt "#91119"
+msgid "No results"
+msgstr "Нет результатов"
+
+msgctxt "#91120"
+msgid "Apply settings to TorrServer"
+msgstr "Применить настройки к TorrServer"
+
+msgctxt "#91121"
+msgid "Could not apply TorrServer settings"
+msgstr "Не удалось применить настройки TorrServer"
+
+msgctxt "#91122"
+msgid "TorrServer settings applied"
+msgstr "Настройки TorrServer применены"
+
+msgctxt "#91123"
+msgid "Could not load the TorrServer library"
+msgstr "Не удалось загрузить библиотеку TorrServer"
+
+msgctxt "#91124"
+msgid "Could not update the torrent"
+msgstr "Не удалось обновить торрент"
+
+msgctxt "#91125"
+msgid "TorrServer search failed"
+msgstr "Поиск TorrServer завершился ошибкой"
+
+msgctxt "#91126"
+msgid "No results (check that Rutor search is enabled in TorrServer)"
+msgstr "Нет результатов (проверьте, что поиск Rutor включён в TorrServer)"
+
+msgctxt "#91127"
+msgid "No results (check that Torznab search is enabled in TorrServer)"
+msgstr "Нет результатов (проверьте, включён ли поиск Torznab в TorrServer)"
+
+msgctxt "#91128"
+msgid "Automatically sync daemon settings"
+msgstr "Автоматически синхронизировать настройки сервера"
+
+msgctxt "#91129"
+msgid "Apply the options below to the active TorrServer at startup and when they change."
+msgstr "Применять параметры ниже к активному TorrServer при запуске и при их изменении."
+
+msgctxt "#91130"
+msgid "TorrServer daemon settings"
+msgstr "Настройки сервера TorrServer"
+
+msgctxt "#91131"
+msgid "Cache size (MB)"
+msgstr "Размер кэша (МБ)"
+
+msgctxt "#91132"
+msgid "ReaderReadAHead"
+msgstr "ReaderReadAHead"
+
+msgctxt "#91133"
+msgid "Preload Cache (%)"
+msgstr "Предзагрузка кэша (%)"
+
+msgctxt "#91134"
+msgid "Enable IPv6"
+msgstr "Включить IPv6"
+
+msgctxt "#91135"
+msgid "Disable TCP"
+msgstr "Отключить TCP"
+
+msgctxt "#91136"
+msgid "Disable UTP"
+msgstr "Отключить UTP"
+
+msgctxt "#91137"
+msgid "Disable PEX"
+msgstr "Отключить PEX"
+
+msgctxt "#91138"
+msgid "Disable UPNP"
+msgstr "Отключить UPNP"
+
+msgctxt "#91139"
+msgid "Disable DHT"
+msgstr "Отключить DHT"
+
+msgctxt "#91140"
+msgid "Disable Upload"
+msgstr "Отключить отдачу"
+
+msgctxt "#91141"
+msgid "Force Encrypt"
+msgstr "Принудительное шифрование"
+
+msgctxt "#91142"
+msgid "RetrackersMode"
+msgstr "Режим ретрекеров"
+
+msgctxt "#91143"
+msgid "Max download rate (B/s)"
+msgstr "Макс. скорость загрузки (Б/с)"
+
+msgctxt "#91144"
+msgid "Max upload rate (B/s)"
+msgstr "Макс. скорость отдачи (Б/с)"
+
+msgctxt "#91145"
+msgid "Connections limit"
+msgstr "Лимит соединений"
+
+msgctxt "#91146"
+msgid "Peers Listen Port"
+msgstr "Порт прослушивания пиров"
+
+msgctxt "#91147"
+msgid "DhtConnectionLimit"
+msgstr "Лимит соединений DHT"
+
+msgctxt "#91148"
+msgid "TorrentDisconnectTimeout"
+msgstr "Тайм-аут отключения торрента"
+
+msgctxt "#91149"
+msgid "Use Disk"
+msgstr "Использовать диск"
+
+msgctxt "#91150"
+msgid "Download path"
+msgstr "Путь загрузки"
+
+msgctxt "#91151"
+msgid "RemoveCacheOnDrop"
+msgstr "Удалять кэш при сбросе"
+
+msgctxt "#91152"
+msgid "Enable Debug"
+msgstr "Включить отладку"
+
+msgctxt "#91153"
+msgid "Enable DLNA"
+msgstr "Включить DLNA"
+
+msgctxt "#91154"
+msgid "Enable RutorSearch"
+msgstr "Включить RutorSearch"
+
+msgctxt "#91155"
+msgid "Enable Torznab Search"
+msgstr "Включить поиск Torznab"
+
+msgctxt "#91156"
+msgid "Not add"
+msgstr "Не добавлять"
+
+msgctxt "#91157"
+msgid "Add"
+msgstr "Добавить"
+
+msgctxt "#91158"
+msgid "Remove"
+msgstr "Удалить"
+
+msgctxt "#91159"
+msgid "Replace"
+msgstr "Заменить"
+
+msgctxt "#91160"
+msgid "Apply the options below to the active TorrServer now, without enabling automatic sync."
+msgstr "Применить параметры ниже к активному TorrServer, не включая автоматическую синхронизацию."
+
+msgctxt "#91161"
+msgid "Could not add the torrent to TorrServer"
+msgstr "Не удалось добавить торрент в TorrServer"

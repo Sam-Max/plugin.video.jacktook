@@ -12,6 +12,7 @@ from xbmcplugin import (
 import lib.nav.debrid as debrid_navigation
 import lib.nav.library_history as library_history_navigation
 import lib.nav.torrserver as torrserver_navigation
+from lib.api.jacktorr.jacktorr import TorrServerError
 from lib.api.trakt.trakt import ProviderException, TraktAPI
 from lib.api.trakt.trakt_utils import is_trakt_auth
 from lib.clients.catalog_hub import list_merged_catalogs
@@ -89,7 +90,6 @@ from lib.utils.kodi.utils import (
     ADDON_PATH,
     ADDON_VERSION,
     CHANGELOG_PATH,
-    JACKTORR_ADDON,
     action_url_run,
     add_directory_items_batch,
     apply_section_view,
@@ -113,6 +113,8 @@ from lib.utils.kodi.utils import (
     set_setting,
     translation,
 )
+# Retained for compatibility; the TorrServer menus no longer depend on this flag.
+from lib.utils.kodi.utils import JACKTORR_ADDON as JACKTORR_ADDON
 from lib.utils.torrent.torrserver_init import get_torrserver_api
 from lib.utils.torrentio.utils import open_providers_selection
 
@@ -904,6 +906,14 @@ def _add_torrent_items(torrent_list):
             ]
         )
 
+        for label, edit_action in ((91110, "set_poster"), (91112, "set_category")):
+            context_menu_items.append(
+                (
+                    translation(label),
+                    action_url_run("torrent_action", info_hash=info_hash, action_str=edit_action),
+                )
+            )
+
         torrent_li = build_list_item(display_title, "magnet.png", poster_path=display_poster)
         get_video_info_tag = getattr(torrent_li, "getVideoInfoTag", None)
         if callable(get_video_info_tag):
@@ -922,38 +932,56 @@ def _add_torrent_items(torrent_list):
         )
 
 
-def torrents(params):
-    if not JACKTORR_ADDON:
-        notification(translation(30253))
-        end_of_directory(cache=False)
-        return
+def all_torrents(params):
+    _list_torrents(params, show_all=True)
 
+
+def torrents(params):
+    _list_torrents(params)
+
+
+def _list_torrents(params, *, show_all=False):
     uncategorized = str(params.get("uncategorized", "")).lower() == "true"
     show_list = str(params.get("list", "")).lower() == "true"
     selected_category = _normalize_torrent_category(params.get("category"))
 
-    if not (uncategorized or selected_category or show_list):
+    if not (uncategorized or selected_category or show_list or show_all):
         set_pluging_category(translation(90012))
-        addDirectoryItem(
-            get_addon_handle(),
-            build_url("torrserver_add"),
-            build_list_item(translation(91077), "magnet.png"),
-            isFolder=False,
-        )
-        addDirectoryItem(
-            get_addon_handle(),
-            build_url("torrents", list=True),
-            build_list_item(translation(90012), "magnet.png"),
-            isFolder=True,
-        )
+        for label, action, options, is_folder in (
+            (91077, "torrserver_add", {}, False),
+            (90012, "torrents", {"list": True}, True),
+            (91109, "torrserver_all", {}, True),
+            (91114, "torrserver_search", {"source": "rutor"}, True),
+            (91115, "torrserver_search", {"source": "torznab"}, True),
+            (91120, "torrserver_apply_settings", {}, False),
+        ):
+            addDirectoryItem(
+                get_addon_handle(),
+                build_url(action, **options),
+                build_list_item(translation(label), "magnet.png"),
+                isFolder=is_folder,
+            )
         end_of_directory(cache=False)
         return
 
-    api = get_torrserver_api()
-    torrent_list = api.torrents()
+    try:
+        api = get_torrserver_api()
+        torrent_list = api.torrents(timeout=5) or []
+    except (TorrServerError, ValueError) as error:
+        kodilog(f"TorrServer library unavailable: {error}")
+        notification(translation(91123))
+        end_of_directory(cache=False)
+        return
+    if not isinstance(torrent_list, list):
+        notification(translation(91123))
+        end_of_directory(cache=False)
+        return
     prune_display_metadata(api._base_url)
 
-    if uncategorized or selected_category:
+    if show_all:
+        set_pluging_category(translation(91109))
+        _add_torrent_items(torrent_list)
+    elif uncategorized or selected_category:
         category_label = translation(90963) if uncategorized else selected_category
         set_pluging_category(f"{translation(90012)}: {category_label}")
         if uncategorized:

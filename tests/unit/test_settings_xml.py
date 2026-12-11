@@ -18,6 +18,57 @@ def test_settings_xml_parses():
     ET.parse(SETTINGS_XML)
 
 
+def test_torrserver_daemon_options_keep_reference_defaults_and_sync_is_opt_in():
+    group = ET.parse(SETTINGS_XML).find(".//group[@id='torrserver_daemon']")
+    settings = {setting.get("id"): setting for setting in group.findall("setting")}
+    prefix = "torrserver_daemon_"
+    defaults = {
+        name.removeprefix(prefix): setting.findtext("default")
+        for name, setting in settings.items()
+        if name.startswith(prefix)
+    }
+    assert defaults == {
+        "auto_sync": "false",
+        "CacheSize": "25",
+        "ReaderReadAHead": "95",
+        "PreloadCache": "50",
+        "EnableIPv6": "false",
+        "DisableTCP": "false",
+        "DisableUTP": "false",
+        "DisablePEX": "false",
+        "DisableUPNP": "false",
+        "DisableDHT": "false",
+        "DisableUpload": "false",
+        "ForceEncrypt": "false",
+        "RetrackersMode": "1",
+        "DownloadRateLimit": "0",
+        "UploadRateLimit": "0",
+        "ConnectionsLimit": "40",
+        "PeersListenPort": "0",
+        "DhtConnectionLimit": "500",
+        "TorrentDisconnectTimeout": "14",
+        "UseDisk": "false",
+        "TorrentsSavePath": "/opt/ts/torrents",
+        "RemoveCacheOnDrop": "false",
+        "EnableDebug": "false",
+        "EnableDLNA": "false",
+        "EnableRutorSearch": "false",
+        "EnableTorznabSearch": "false",
+    }
+    action = settings["torrserver_apply_settings_now"]
+    assert action.findtext("data") == (
+        "RunPlugin(plugin://plugin.video.jacktook/?action=torrserver_apply_settings)"
+    )
+    assert _english_label(action.get("label")) == "Apply settings to TorrServer"
+
+
+def test_torrserver_library_strings_are_defined_in_every_supported_catalogue():
+    for catalogue in ENGLISH_STRINGS.parent.parent.glob("*/strings.po"):
+        content = catalogue.read_text()
+        for string_id in range(91109, 91162):
+            assert content.count(f'msgctxt "#{string_id}"') == 1, catalogue
+
+
 def test_stremio_enable_does_not_control_settings_visibility():
     tree = ET.parse(SETTINGS_XML)
 

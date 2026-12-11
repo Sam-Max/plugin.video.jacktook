@@ -1,4 +1,5 @@
 from json import dumps
+from typing import Dict, List
 from urllib.parse import quote
 
 import requests
@@ -200,9 +201,54 @@ class TorrServer:
         self._check_playback_response(response, "/playlist")
         return response.content.decode("utf-8", errors="replace")
 
-    def get_settings(self):
-        res = self._post("/settings", data=dumps({"action": "get"}))
-        return res.json()
+    def _checked_post(self, endpoint: str, payload: dict):
+        response = self._post(endpoint, data=dumps(payload), timeout=5, notify_errors=False)
+        self._check_playback_response(response, endpoint)
+        return response
+
+    def set_torrent(self, info_hash: str, *, poster=None, category=None) -> None:
+        payload = {"action": "set", "hash": info_hash}
+        if poster is not None:
+            payload["poster"] = poster
+        if category is not None:
+            payload["category"] = category
+        self._checked_post("/torrents", payload)
+
+    def search(self, query: str) -> List[dict]:
+        return self._search("/search/", {"query": query})
+
+    def search_torznab(self, query: str, index: int = -1) -> List[dict]:
+        return self._search("/torznab/search/", {"query": query, "index": index})
+
+    def _search(self, endpoint: str, params: dict) -> List[dict]:
+        response = self._get(endpoint, params=params, timeout=15, notify_errors=False)
+        if response.status_code != 400:
+            self._check_playback_response(response, endpoint)
+        try:
+            result = response.json()
+        except ValueError as exc:
+            raise TorrServerError(
+                f"Invalid TorrServer response from {endpoint}", notify=False,
+            ) from exc
+        # Older daemons return HTTP 400 with [] when the provider is disabled.
+        if response.status_code == 400 and result != []:
+            self._check_playback_response(response, endpoint)
+        if not isinstance(result, list):
+            raise TorrServerError(f"Invalid TorrServer response from {endpoint}", notify=False)
+        return [entry for entry in result if isinstance(entry, dict)]
+
+    def get_settings(self) -> Dict[str, object]:
+        response = self._checked_post("/settings", {"action": "get"})
+        try:
+            result = response.json()
+        except ValueError as exc:
+            raise TorrServerError("Invalid TorrServer settings response", notify=False) from exc
+        if not isinstance(result, dict):
+            raise TorrServerError("Invalid TorrServer settings response", notify=False)
+        return result
+
+    def set_settings(self, settings: Dict[str, object]) -> None:
+        self._checked_post("/settings", {"action": "set", "sets": settings})
 
     def _post(self, url, **kwargs):
         return self._request("post", url, **kwargs)

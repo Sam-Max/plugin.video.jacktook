@@ -10,6 +10,7 @@ import xbmcgui
 from xbmcgui import Dialog
 from xbmcplugin import addDirectoryItem
 
+from lib.api.jacktorr.jacktorr import TorrServerError
 from lib.clients.subtitle.deepl import DeepLTranslator  # noqa: F401 — imported for test mocking
 from lib.clients.subtitle.submanager import SubtitleManager
 from lib.db.cached import cache
@@ -207,6 +208,34 @@ def torrent_files(params):
     end_of_directory()
 
 
+def _edit_torrent(info_hash: str, field: str, prompt: int) -> bool:
+    value = (Dialog().input(translation(prompt)) or "").strip()
+    if not value:
+        return False
+
+    api = get_torrserver_api()
+    try:
+        api.set_torrent(info_hash, **{field: value})
+    except TorrServerError as error:
+        kodilog(f"TorrServer torrent edit failed: {error}")
+        notification(translation(91124))
+        return False
+
+    if field == "poster":
+        # A local poster takes precedence over the daemon in library and file views.
+        # Update that row too, without discarding its existing title or plot.
+        metadata = get_display_metadata(api._base_url, info_hash)
+        if metadata:
+            save_display_metadata(
+                api._base_url,
+                info_hash,
+                title=metadata.get("title", ""),
+                plot=metadata.get("plot", ""),
+                poster=value,
+            )
+    return True
+
+
 def torrent_action(params):
     info_hash = params.get("info_hash")
     action_str = params.get("action_str")
@@ -223,6 +252,10 @@ def torrent_action(params):
     elif action_str == "torrent_status":
         torrent_status(info_hash)
         needs_refresh = False
+    elif action_str == "set_poster":
+        needs_refresh = _edit_torrent(info_hash, "poster", 91111)
+    elif action_str == "set_category":
+        needs_refresh = _edit_torrent(info_hash, "category", 91113)
     else:
         kodilog(f"Unknown action: {action_str}")
         needs_refresh = False
