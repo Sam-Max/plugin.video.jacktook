@@ -30,19 +30,22 @@ def _api_raising(exc):
     return TorrServer("server", 80, "", "", session=session), session
 
 
-def test_requests_bound_only_the_connection_attempt():
+def test_api_requests_bound_reads_but_stream_text_does_not():
     session = Mock()
-    session.request.return_value = Mock(content=b"text")
+    session.request.return_value = Mock(content=b"MatriX", text="subtitle")
     api = TorrServer("server", 80, "", "", session=session)
 
-    api._get("/stream")
+    api._get("/echo")
+    assert session.request.call_args.kwargs["timeout"] == (5, 30)
 
+    assert api.get_stream_text("hash", "file.srt", 1) == "subtitle"
     assert session.request.call_args.kwargs["timeout"] == (5, None)
 
 
 @pytest.mark.parametrize("exc", [
     requests.ConnectionError("refused"),
     requests.ConnectTimeout("connect timed out"),
+    requests.ReadTimeout("read timed out"),
 ])
 def test_unreachable_server_raises_unavailable(monkeypatch, exc):
     from lib.api.jacktorr import jacktorr

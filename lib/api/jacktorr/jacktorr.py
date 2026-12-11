@@ -199,7 +199,9 @@ class TorrServer:
 
     def get_stream_text(self, link, path, file_id) -> str:
         """Fetch a text file from the configured TorrServer connection."""
-        return cast(str, self._get(self._stream_path(link, path, file_id)).text)
+        # A cold torrent may take long to send its first byte: do not bound reads.
+        path = self._stream_path(link, path, file_id)
+        return cast(str, self._get(path, timeout=(5, None)).text)
 
     def get_playlist(self, link, file_id):
         """Read the M3U playlist TorrServer builds for its external subtitles."""
@@ -271,16 +273,14 @@ class TorrServer:
         return self._request("delete", url, **kwargs)
 
     def _request(self, method, url, *, notify_errors=True, **kwargs):
-        # Bound only the connection attempt; a cold torrent may take long to
-        # send its first byte, so reads keep waiting as before.
-        kwargs.setdefault("timeout", (5, None))
+        kwargs.setdefault("timeout", (5, 30))
         try:
             return self._session.request(method, self._base_url + url, auth=self._auth, **kwargs)
         except Exception as exc:
             # An unreachable server gets the setup hint once, after any retries;
             # a TLS problem with a reachable server keeps its own diagnostic.
             if isinstance(
-                exc, (requests.ConnectionError, requests.ConnectTimeout)
+                exc, (requests.ConnectionError, requests.Timeout)
             ) and not isinstance(exc, requests.exceptions.SSLError):
                 raise TorrServerUnavailableError(str(exc)) from exc
             if notify_errors:
