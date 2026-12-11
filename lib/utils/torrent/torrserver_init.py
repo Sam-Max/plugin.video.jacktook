@@ -5,7 +5,7 @@ from lib.utils.general.utils import get_torrserver_connection
 
 
 @lru_cache(maxsize=1)
-def _client(host, port, username, password, ssl):
+def _client(host: str, port: str, username: str, password: str, ssl: bool) -> TorrServer:
     return TorrServer(host, port, username, password, ssl)
 
 

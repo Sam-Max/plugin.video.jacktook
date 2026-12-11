@@ -105,13 +105,14 @@ def test_external_client_still_sends_authenticated_https_request(monkeypatch, se
 
 def test_migration_copies_all_external_values_only_once_and_stays_opt_in(monkeypatch, settings):
     source = Mock()
-    source.getSetting.side_effect = {
+    legacy = {
         "service_host": "192.0.2.11",
         "service_port": "5669",
         "service_login": "guest",
         "service_password": "example",
         "ssl_connection": "false",
-    }.__getitem__
+    }
+    source.getSetting.side_effect = lambda key: legacy.get(key, "")
     monkeypatch.setattr(kodi, "JACKTORR_ADDON", source)
     utils.migrate_jacktorr_connection()
 
@@ -130,3 +131,87 @@ def test_migration_is_noop_without_jacktorr(settings):
     before = settings.copy()
     utils.migrate_jacktorr_connection()
     assert settings == before
+
+
+def test_migration_preserves_effective_legacy_builtin_endpoint(monkeypatch, settings):
+    legacy = {
+        "builtin_torrserver": "true",
+        "builtin_torrserver_platform": "linux_x64",
+        "service_host": "legacy.invalid",
+        "service_port": "8443",
+        "service_login": "unused-user",
+        "service_password": "unused-password",
+        "ssl_connection": "true",
+    }
+    monkeypatch.setattr(kodi, "JACKTORR_ADDON", SimpleNamespace(
+        getSetting=lambda key: legacy.get(key, ""),
+    ))
+    utils.migrate_jacktorr_connection()
+    assert settings["builtin_torrserver"] == "false"
+    assert _connection() == ("127.0.0.1", "8443", "", "", False)
+
+
+def test_restoring_unmigrated_backup_does_not_replay_migration(monkeypatch, settings):
+    from pathlib import Path
+
+    from lib.utils.kodi import settings_backup as backup
+
+    legacy = {
+        "service_host": "legacy.invalid",
+        "service_port": "8443",
+        "service_login": "legacy-user",
+        "service_password": "legacy-password",
+        "ssl_connection": "true",
+    }
+    monkeypatch.setattr(kodi, "JACKTORR_ADDON", SimpleNamespace(
+        getSetting=lambda key: legacy.get(key, ""),
+    ))
+    monkeypatch.setattr(backup, "set_cached_setting_property", Mock())
+    monkeypatch.setattr(backup, "cache", Mock())
+    backup.cache.get.return_value = None
+    utils.migrate_jacktorr_connection()
+    schema = Path(__file__).resolve().parents[2] / "resources/settings.xml"
+    backup.apply_backup_payload({
+        "backup_version": 1,
+        "settings": {
+            "torrserver_jacktorr_migrated": "false",
+            "torrserver_host": "restored.invalid",
+            "torrserver_port": "9999",
+            "torrserver_login": "restored-user",
+            "torrserver_password": "restored-password",
+            "torrserver_ssl": "false",
+        },
+    }, schema)
+    utils.migrate_jacktorr_connection()
+    assert _connection() == ("restored.invalid", "9999", "restored-user", "restored-password", False)
+
+
+@pytest.mark.parametrize(
+    "enabled,choice,system",
+    [("false", "linux_x64", "Linux"), ("true", "Auto", "Windows"), ("true", "", "Linux")],
+)
+def test_migration_preserves_raw_non_builtin_legacy_values(
+    monkeypatch, settings, enabled, choice, system
+):
+    import platform
+
+    monkeypatch.delenv("ANDROID_STORAGE", raising=False)
+    monkeypatch.setattr(platform, "system", lambda: system)
+    monkeypatch.setattr(platform, "machine", lambda: "x86_64")
+    legacy = {
+        "builtin_torrserver": enabled,
+        "builtin_torrserver_platform": choice,
+        "service_host": "legacy.invalid",
+        "service_port": "8443",
+        "service_login": "true",
+        "service_password": "false",
+        "ssl_connection": "true",
+    }
+    monkeypatch.setattr(
+        kodi, "JACKTORR_ADDON", SimpleNamespace(getSetting=lambda key: legacy.get(key, ""))
+    )
+
+    utils.migrate_jacktorr_connection()
+
+    assert _connection() == ("legacy.invalid", "8443", "true", "false", True)
+    assert settings["builtin_torrserver"] == "false"

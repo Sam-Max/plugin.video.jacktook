@@ -2,14 +2,16 @@ import contextlib
 import hashlib
 import json
 import os
+import platform
 import re
+import sys
 import unicodedata
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 from enum import Enum
-from typing import Any, Dict, List, NamedTuple, Optional, Tuple
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple, cast
 from urllib.parse import unquote
 from zipfile import ZipFile
 
@@ -1705,31 +1707,59 @@ _JACKTORR_CONNECTION_SETTINGS = {
     "service_password": "torrserver_password",
     "ssl_connection": "torrserver_ssl",
 }
-_JACKTORR_MIGRATED = "torrserver_jacktorr_migrated"
+JACKTORR_MIGRATED_SETTING = "torrserver_jacktorr_migrated"
+_JACKTORR_BUILTIN_PLATFORMS = ("android_arm", "android_arm64", "linux_x64")
+
+
+def _legacy_jacktorr_builtin_active() -> bool:
+    """Match the legacy platform rule, including older Android-only releases."""
+    if not kodi.get_jacktorr_setting("builtin_torrserver"):
+        return False
+    choice = kodi.get_jacktorr_setting("builtin_torrserver_platform")
+    if choice in _JACKTORR_BUILTIN_PLATFORMS:
+        return True
+    machine = platform.machine().lower()
+    if "ANDROID_STORAGE" in os.environ:
+        return "arm" in machine or "aarch" in machine
+    return bool(
+        choice
+        and platform.system().lower() == "linux"
+        and machine in ("x86_64", "amd64")
+        and sys.maxsize > 2**32
+    )
 
 
 def migrate_jacktorr_connection() -> None:
-    """Import the legacy external endpoint without touching the built-in toggle."""
+    """Import the effective legacy endpoint without touching the built-in toggle."""
     source = kodi.JACKTORR_ADDON
-    if source is None or kodi.ADDON.getSetting(_JACKTORR_MIGRATED) == "true":
+    if source is None or kodi.ADDON.getSetting(JACKTORR_MIGRATED_SETTING) == "true":
         return
 
-    # Read the raw values: `get_setting` normalizes literal "true"/"false",
-    # which are valid login and password strings.
-    values = {
-        target: source.getSetting(key) for key, target in _JACKTORR_CONNECTION_SETTINGS.items()
-    }
+    if _legacy_jacktorr_builtin_active():
+        values = {
+            "torrserver_host": "127.0.0.1",
+            "torrserver_port": source.getSetting("service_port"),
+            "torrserver_login": "",
+            "torrserver_password": "",
+            "torrserver_ssl": "false",
+        }
+    else:
+        # Keep literal "true"/"false" credentials rather than normalizing them.
+        values = {
+            target: source.getSetting(key)
+            for key, target in _JACKTORR_CONNECTION_SETTINGS.items()
+        }
     for key, value in values.items():
         kodi.set_setting(key, value)
-    kodi.set_setting(_JACKTORR_MIGRATED, "true")
+    kodi.set_setting(JACKTORR_MIGRATED_SETTING, "true")
 
 
 def builtin_torrserver_enabled() -> bool:
-    return kodi.ADDON.getSetting("builtin_torrserver") == "true"
+    return bool(kodi.ADDON.getSetting("builtin_torrserver") == "true")
 
 
 def get_builtin_torrserver_port() -> str:
-    return kodi.ADDON.getSetting("builtin_torrserver_port") or "5665"
+    return cast(str, kodi.ADDON.getSetting("builtin_torrserver_port")) or "5665"
 
 
 def builtin_torrserver_active() -> bool:

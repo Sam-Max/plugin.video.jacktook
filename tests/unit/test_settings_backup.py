@@ -146,6 +146,24 @@ def test_backup_scrubs_torrserver_credentials_only_in_sanitized_export(monkeypat
     assert full["settings"] == values
 
 
+def test_backup_export_omits_local_jacktorr_migration_marker(monkeypatch, tmp_path):
+    settings_path = _write_settings_xml(
+        tmp_path,
+        """
+        <setting id='torrserver_host' type='string'><default /></setting>
+        <setting id='torrserver_jacktorr_migrated' type='boolean'><default>false</default></setting>
+        """,
+    )
+    values = {"torrserver_host": "legacy.invalid", "torrserver_jacktorr_migrated": "true"}
+    monkeypatch.setattr(settings_backup.ADDON, "getSetting", values.get)
+    monkeypatch.setattr(settings_backup, "cache", FakeCache())
+    monkeypatch.setattr(settings_backup, "get_cached_setting_property", lambda _key: "")
+
+    for strip_sensitive in (False, True):
+        payload = settings_backup.build_backup_payload(strip_sensitive, settings_path)
+        assert payload["settings"] == {"torrserver_host": "legacy.invalid"}
+
+
 def test_build_backup_payload_includes_custom_stremio_addons(monkeypatch, tmp_path):
     settings_path = _write_settings_xml(
         tmp_path,
