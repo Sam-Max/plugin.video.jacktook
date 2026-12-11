@@ -5073,3 +5073,11 @@ msgstr "Não foi possível conectar ao TorrServer. Ative o servidor integrado ou
 msgctxt "#91163"
 msgid "Enable the built-in server on Android (arm/arm64) or Linux (x64). Jacktook downloads it on first use and verifies its SHA256 checksum. Leave this off to use an external TorrServer."
 msgstr "Ative o servidor integrado no Android (arm/arm64) ou Linux (x64). O Jacktook faz o download no primeiro uso e verifica a soma SHA256. Deixe esta opção desativada para usar um TorrServer externo."
+
+msgctxt "#91164"
+msgid "Connection"
+msgstr "Conexão"
+
+msgctxt "#91165"
+msgid "Daemon"
+msgstr "Daemon"

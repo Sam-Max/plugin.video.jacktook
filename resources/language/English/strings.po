@@ -5300,3 +5300,11 @@ msgstr "TorrServer is unreachable. Enable the built-in server or configure an ex
 msgctxt "#91163"
 msgid "Enable the built-in server on Android (arm/arm64) or Linux (x64). Jacktook downloads it on first use and verifies its SHA256 checksum. Leave this off to use an external TorrServer."
 msgstr "Enable the built-in server on Android (arm/arm64) or Linux (x64). Jacktook downloads it on first use and verifies its SHA256 checksum. Leave this off to use an external TorrServer."
+
+msgctxt "#91164"
+msgid "Connection"
+msgstr "Connection"
+
+msgctxt "#91165"
+msgid "Daemon"
+msgstr "Daemon"

@@ -5298,3 +5298,11 @@ msgstr "Nu se poate stabili conexiunea cu TorrServer. Activează serverul integr
 msgctxt "#91163"
 msgid "Enable the built-in server on Android (arm/arm64) or Linux (x64). Jacktook downloads it on first use and verifies its SHA256 checksum. Leave this off to use an external TorrServer."
 msgstr "Activează serverul integrat pe Android (arm/arm64) sau Linux (x64). Jacktook îl descarcă la prima utilizare și verifică suma de control SHA256. Lasă opțiunea dezactivată pentru a folosi un TorrServer extern."
+
+msgctxt "#91164"
+msgid "Connection"
+msgstr "Conexiune"
+
+msgctxt "#91165"
+msgid "Daemon"
+msgstr "Daemon"
