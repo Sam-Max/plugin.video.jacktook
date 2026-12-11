@@ -266,7 +266,7 @@ class SearchVariant(Enum):
 
 
 class Players(Enum):
-    JACKTORR = "Jacktorr"
+    TORRSERVER = "Jacktorr"
     TORREST = "Torrest"
     ELEMENTUM = "Elementum"
     JACKGRAM = "Jackgram"
@@ -298,7 +298,7 @@ class Cartoons(Enum):
 
 
 torrent_clients = [
-    Players.JACKTORR,
+    Players.TORRSERVER,
     Players.TORREST,
     Players.ELEMENTUM,
 ]

@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from xbmcplugin import addDirectoryItem
 
-from lib.api.jacktorr.jacktorr import (
+from lib.api.torrserver.client import (
     TorrServerError,
     TorrServerUnavailableError,
     notify_if_torrserver_unavailable,

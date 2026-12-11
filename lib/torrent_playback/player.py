@@ -7,7 +7,7 @@ import requests
 import xbmc
 from xbmcgui import Dialog
 
-from lib.api.jacktorr.jacktorr import (
+from lib.api.torrserver.client import (
     TorrServer,
     TorrServerError,
     notify_if_torrserver_unavailable,

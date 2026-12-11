@@ -12,7 +12,7 @@ from xbmcplugin import (
 import lib.nav.debrid as debrid_navigation
 import lib.nav.library_history as library_history_navigation
 import lib.nav.torrserver as torrserver_navigation
-from lib.api.jacktorr.jacktorr import TorrServerError, notify_if_torrserver_unavailable
+from lib.api.torrserver.client import TorrServerError, notify_if_torrserver_unavailable
 from lib.api.trakt.trakt import ProviderException, TraktAPI
 from lib.api.trakt.trakt_utils import is_trakt_auth
 from lib.clients.catalog_hub import list_merged_catalogs

@@ -219,7 +219,7 @@ def get_torrent_url_for_client(
         return get_torrest_url(magnet, url)
     elif torrent_client in [Players.ELEMENTUM]:
         return get_elementum_url(magnet, url, mode, ids, data=data)
-    elif torrent_client == Players.JACKTORR:
+    elif torrent_client == Players.TORRSERVER:
         torrserver_data = dict(data or {})
         torrserver_data.pop("file_idx", None)
         torrserver_data.pop("fileIdx", None)
@@ -230,7 +230,7 @@ def get_torrent_url_for_client(
 
 def get_torrent_client_selection(magnet: str, url: str, mode: str, ids: Any) -> Optional[str]:
     labels = [
-        translation(30714) if client == Players.JACKTORR else client for client in torrent_clients
+        translation(30714) if client == Players.TORRSERVER else client for client in torrent_clients
     ]
     chosen_client = Dialog().select(translation(90341), labels)
     if chosen_client < 0:

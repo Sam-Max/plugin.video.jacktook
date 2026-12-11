@@ -8,7 +8,7 @@ import requests
 import xbmcgui
 import xbmcplugin
 
-from lib.api.jacktorr.jacktorr import notify_if_torrserver_unavailable
+from lib.api.torrserver.client import notify_if_torrserver_unavailable
 from lib.torrent_playback.buffering import (
     PlaybackCancelledError,
     PlaybackError,

@@ -3,7 +3,7 @@ from unittest.mock import Mock
 import pytest
 import requests
 
-from lib.api.jacktorr.jacktorr import TorrServer
+from lib.api.torrserver.client import TorrServer
 
 
 @pytest.mark.parametrize(("username", "password", "expected"), [
@@ -48,25 +48,25 @@ def test_api_requests_bound_reads_but_stream_text_does_not():
     requests.ReadTimeout("read timed out"),
 ])
 def test_unreachable_server_raises_unavailable(monkeypatch, exc):
-    from lib.api.jacktorr import jacktorr
+    from lib.api.torrserver import client
 
     notify = Mock()
-    monkeypatch.setattr(jacktorr, "notification", notify)
+    monkeypatch.setattr(client, "notification", notify)
     api, _ = _api_raising(exc)
 
-    with pytest.raises(jacktorr.TorrServerUnavailableError):
+    with pytest.raises(client.TorrServerUnavailableError):
         api._get("/echo")
     notify.assert_not_called()
 
 
 def test_tls_error_keeps_its_own_diagnostic(monkeypatch):
-    from lib.api.jacktorr import jacktorr
+    from lib.api.torrserver import client
 
     notify = Mock()
-    monkeypatch.setattr(jacktorr, "notification", notify)
+    monkeypatch.setattr(client, "notification", notify)
     api, _ = _api_raising(requests.exceptions.SSLError("certificate verify failed"))
 
-    with pytest.raises(jacktorr.TorrServerError) as raised:
+    with pytest.raises(client.TorrServerError) as raised:
         api._get("/echo")
-    assert not isinstance(raised.value, jacktorr.TorrServerUnavailableError)
+    assert not isinstance(raised.value, client.TorrServerUnavailableError)
     notify.assert_called_once_with("certificate verify failed")

@@ -2,7 +2,7 @@
 
 import xbmcgui
 
-from lib.api.jacktorr.jacktorr import TorrServerError, notify_if_torrserver_unavailable
+from lib.api.torrserver.client import TorrServerError, notify_if_torrserver_unavailable
 from lib.utils.kodi.utils import (
     execute_builtin,
     kodilog,

@@ -45,7 +45,7 @@ def format_bitrate(bits_per_second: Any) -> str:
 
 
 def format_byte_rate(bits_per_second: Any) -> str:
-    """Bitrate as a download speed, in decimal MB/s like Jacktorr/TorrServer report it."""
+    """Bitrate as a download speed, in decimal MB/s like TorrServer report it."""
     try:
         value = float(bits_per_second)
     except (TypeError, ValueError):

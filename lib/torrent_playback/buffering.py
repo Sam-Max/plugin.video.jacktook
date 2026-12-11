@@ -8,7 +8,7 @@ import requests
 import xbmc
 import xbmcgui
 
-from lib.api.jacktorr.jacktorr import TorrServerError
+from lib.api.torrserver.client import TorrServerError
 from lib.utils.kodi.utils import ADDON_NAME, bytes_to_human_readable, close_busy_dialog, kodilog
 
 METADATA_TIMEOUT = 30

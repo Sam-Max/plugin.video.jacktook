@@ -649,7 +649,7 @@ def _route_nuvio(action, params):
 
 
 def _run_torrent_file_action(action, handler, params):
-    from lib.api.jacktorr.jacktorr import (
+    from lib.api.torrserver.client import (
         TorrServerUnavailableError,
         notify_if_torrserver_unavailable,
     )

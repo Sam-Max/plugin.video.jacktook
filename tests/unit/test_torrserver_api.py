@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from lib.api.jacktorr.jacktorr import TorrServer, TorrServerError
+from lib.api.torrserver.client import TorrServer, TorrServerError
 
 
 def _make_response(json_data, status_code=200):

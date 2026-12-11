@@ -53,7 +53,7 @@ def _matches_pin(path, expected, abort_requested):
         return False
     identity = _identity(path)
     # The stamp and binary live in addon-owned storage. Trusting its stat tuple
-    # avoids rehashing an unchanged binary on every launch, as in JackTorr.
+    # avoids rehashing an unchanged binary on every launch.
     try:
         stamp = json.loads(_stamp_path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):

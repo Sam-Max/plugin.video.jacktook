@@ -12,7 +12,7 @@ import xbmcgui
 import xbmcplugin
 
 from lib import router
-from lib.api.jacktorr.jacktorr import TorrServer
+from lib.api.torrserver.client import TorrServer
 from lib.torrent_playback import buffering, player
 from lib.utils.kodi import utils as kodi
 from lib.utils.player import utils as player_utils
@@ -41,7 +41,7 @@ def test_play_media_builders_target_jacktook():
 
 
 def test_existing_jacktorr_selection_routes_to_jacktook(monkeypatch):
-    monkeypatch.setattr(player_utils, "get_setting", lambda key: player_utils.Players.JACKTORR)
+    monkeypatch.setattr(player_utils, "get_setting", lambda key: player_utils.Players.TORRSERVER)
     dialog = Mock()
     monkeypatch.setattr(player_utils, "Dialog", dialog)
     magnet = "magnet:?xt=urn:btih:example"
@@ -235,7 +235,7 @@ def stop_prompt(playback, monkeypatch):
     resolved.side_effect = lambda *_: builtin.reset_mock()
     monkeypatch.setattr(xbmc, "getInfoLabel", folder)
     monkeypatch.setattr(xbmc, "getCondVisibility", Mock(return_value=False))
-    monkeypatch.setattr("lib.api.jacktorr.jacktorr.notification", notify)
+    monkeypatch.setattr("lib.api.torrserver.client.notification", notify)
     monkeypatch.setattr("lib.torrent_playback.playback.notification", notify)
     xbmc.Player().isPlaying.side_effect = [False, True, True, False]
 
@@ -475,8 +475,8 @@ def _status_response(code=200, **payload):
 def test_playback_poll_retry_policy(playback, monkeypatch, sync_preload, operation, failures, message):
     invoke, _, _, progress, item, resolved, _ = playback
     notify = Mock()
-    monkeypatch.setattr("lib.api.jacktorr.jacktorr.notification", notify)
-    monkeypatch.setattr("lib.api.jacktorr.jacktorr.translation", lambda _: "TorrServer connection help")
+    monkeypatch.setattr("lib.api.torrserver.client.notification", notify)
+    monkeypatch.setattr("lib.api.torrserver.client.translation", lambda _: "TorrServer connection help")
     monkeypatch.setattr("lib.torrent_playback.playback.notification", notify)
     pending = iter(failures)
     target_calls = Mock()

@@ -7,7 +7,7 @@ from typing import Dict, Optional, Tuple
 
 from xbmcvfs import translatePath
 
-from lib.api.jacktorr.jacktorr import TorrServer, TorrServerError, notify_if_torrserver_unavailable
+from lib.api.torrserver.client import TorrServer, TorrServerError, notify_if_torrserver_unavailable
 from lib.torrserver_builtin import BuiltinTorrServer, platform_key
 from lib.utils.kodi.utils import ADDON, kodilog, notification, translation
 from lib.utils.torrent.torrserver_init import get_torrserver_api

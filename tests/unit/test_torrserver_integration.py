@@ -34,7 +34,7 @@ def _english_string(string_id):
 
 
 @pytest.fixture
-def without_jacktorr(monkeypatch):
+def without_legacy_addon(monkeypatch):
     monkeypatch.setattr(kodi, "JACKTORR_ADDON", None)
     monkeypatch.setattr(kodi, "ADDON_ID", "plugin.video.jacktook")
     monkeypatch.setattr(kodi.ADDON, "getSetting", lambda _: "")
@@ -51,7 +51,7 @@ def without_jacktorr(monkeypatch):
     return dialog
 
 
-def test_source_add_does_not_require_jacktorr(without_jacktorr, monkeypatch):
+def test_source_add_does_not_require_legacy_addon(without_legacy_addon, monkeypatch):
     api = Mock()
     api.add_magnet.return_value = "saved"
     monkeypatch.setattr(torrserver_utils, "get_torrserver_api", lambda: api)
@@ -61,18 +61,18 @@ def test_source_add_does_not_require_jacktorr(without_jacktorr, monkeypatch):
     assert torrserver_utils.add_source_to_torrserver(magnet=MAGNET) == "saved"
 
     api.add_magnet.assert_called_once_with(MAGNET, title="", poster="")
-    assert [call.args[1] for call in without_jacktorr.notification.call_args_list] == ["label-90360"]
+    assert [call.args[1] for call in without_legacy_addon.notification.call_args_list] == ["label-90360"]
 
 
-def test_client_label_changes_without_changing_the_stored_value(without_jacktorr):
+def test_client_label_changes_without_changing_the_stored_value(without_legacy_addon):
     settings = ElementTree.parse(ROOT / "resources/settings.xml")
     setting = settings.find(".//setting[@id='torrent_client']")
     option = setting.find("./constraints/options/option[@label='30714']")
-    assert option.text == setting.findtext("default") == player_utils.Players.JACKTORR == "Jacktorr"
+    assert option.text == setting.findtext("default") == player_utils.Players.TORRSERVER == "Jacktorr"
     assert _english_string(option.attrib["label"]) == LABEL
 
     assert player_utils.get_torrent_client_selection(MAGNET, "", "movie", {}) == "Jacktorr"
-    assert without_jacktorr.select.call_args.args[1] == [LABEL, "Torrest", "Elementum"]
+    assert without_legacy_addon.select.call_args.args[1] == [LABEL, "Torrest", "Elementum"]
 
 
 @pytest.mark.parametrize(
@@ -91,7 +91,7 @@ def test_client_label_changes_without_changing_the_stored_value(without_jacktorr
     ],
 )
 def test_unreachable_server_shows_one_actionable_notification(
-    action, params, without_jacktorr, monkeypatch,
+    action, params, without_legacy_addon, monkeypatch,
 ):
     request = Mock(side_effect=requests.ConnectionError("raw connection failure"))
     monkeypatch.setattr(requests, "request", request)
@@ -109,7 +109,7 @@ def test_unreachable_server_shows_one_actionable_notification(
     else:
         router._route_torrserver(action, params)
 
-    assert [call.args[1] for call in without_jacktorr.notification.call_args_list] == [HINT]
+    assert [call.args[1] for call in without_legacy_addon.notification.call_args_list] == [HINT]
     assert _english_string(91162) == HINT
     assert request.called
     assert resolved.call_count == (action == "play_magnet")
@@ -117,7 +117,7 @@ def test_unreachable_server_shows_one_actionable_notification(
         assert resolved.call_args.args[1] is False
     store_display.assert_not_called()
     store_meta.assert_not_called()
-    without_jacktorr.textviewer.assert_not_called()
+    without_legacy_addon.textviewer.assert_not_called()
     assert all(
         not call.args[0].startswith(("Container.Refresh", "ShowPicture"))
         for call in builtin.call_args_list
@@ -131,7 +131,7 @@ def test_unreachable_server_shows_one_actionable_notification(
 @pytest.mark.parametrize(("action", "path"), [
     ("display_picture", "cover.jpg"), ("display_text", "readme.txt"),
 ])
-def test_torrent_file_viewers_still_use_the_stream(action, path, without_jacktorr, monkeypatch):
+def test_torrent_file_viewers_still_use_the_stream(action, path, without_legacy_addon, monkeypatch):
     request = Mock(return_value=Mock(content=b"MatriX", text="Hello from TorrServer"))
     show = Mock()
     monkeypatch.setattr(requests, "request", request)
@@ -143,15 +143,15 @@ def test_torrent_file_viewers_still_use_the_stream(action, path, without_jacktor
     if action == "display_picture":
         assert request.call_args.args == ("get", "http://127.0.0.1:5665/echo")
         show.assert_called_once_with(stream_url)
-        without_jacktorr.textviewer.assert_not_called()
+        without_legacy_addon.textviewer.assert_not_called()
     else:
         assert request.call_args.args == ("get", stream_url)
-        without_jacktorr.textviewer.assert_called_once_with(path, "Hello from TorrServer")
+        without_legacy_addon.textviewer.assert_called_once_with(path, "Hello from TorrServer")
         show.assert_not_called()
-    without_jacktorr.notification.assert_not_called()
+    without_legacy_addon.notification.assert_not_called()
 
 
-def test_external_server_lists_and_plays_without_jacktorr(without_jacktorr, monkeypatch):
+def test_external_server_lists_and_plays_without_legacy_addon(without_legacy_addon, monkeypatch):
     settings = {
         "builtin_torrserver": "false", "torrserver_host": "external.invalid",
         "torrserver_port": "8443", "torrserver_ssl": "true",
@@ -197,4 +197,4 @@ def test_external_server_lists_and_plays_without_jacktorr(without_jacktorr, monk
     assert playback.monitor_playback.call_args.args[2] == (
         endpoint + "/stream/film.mkv?link=abc&index=2&play"
     )
-    without_jacktorr.notification.assert_not_called()
+    without_legacy_addon.notification.assert_not_called()
