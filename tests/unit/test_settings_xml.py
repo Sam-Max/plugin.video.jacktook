@@ -3,7 +3,7 @@ from pathlib import Path
 
 SETTINGS_XML = Path(__file__).resolve().parents[2] / "resources" / "settings.xml"
 ENGLISH_STRINGS = (
-    Path(__file__).resolve().parents[2] / "resources" / "language" / "English" / "strings.po"
+    Path(__file__).resolve().parents[2] / "resources" / "language" / "resource.language.en_gb" / "strings.po"
 )
 
 
@@ -400,3 +400,19 @@ def test_torrserver_remove_after_playback_is_enabled_by_default():
     assert _english_label(prompt.get("label")) == "Ask to remove torrent after streaming"
     assert _english_label("91167") == "Remove this torrent from TorrServer?"
     assert _english_label("91168") == "Remove torrent"
+
+
+def test_language_folders_use_kodi_resource_names():
+    # Kodi 23 dropped the fallback to folders named after the language ("English").
+    language_root = SETTINGS_XML.parent / "language"
+    folders = sorted(path.name for path in language_root.iterdir() if path.is_dir())
+    assert folders == [
+        "resource.language.en_gb",
+        "resource.language.es_es",
+        "resource.language.pt_br",
+        "resource.language.pt_pt",
+        "resource.language.ro_ro",
+        "resource.language.ru_ru",
+    ]
+    for folder in folders:
+        assert (language_root / folder / "strings.po").is_file()

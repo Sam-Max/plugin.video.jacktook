@@ -29,7 +29,7 @@ LABEL = "TorrServer (built-in or external)"
 
 
 def _english_string(string_id):
-    text = (ROOT / "resources/language/English/strings.po").read_text(encoding="utf-8")
+    text = (ROOT / "resources/language/resource.language.en_gb/strings.po").read_text(encoding="utf-8")
     return text.split(f'msgctxt "#{string_id}"\nmsgid "', 1)[1].split('"\n', 1)[0]
 
 
