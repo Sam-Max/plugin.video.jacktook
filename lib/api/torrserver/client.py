@@ -216,8 +216,10 @@ class TorrServer:
         self._check_playback_response(response, endpoint)
         return response
 
-    def set_torrent(self, info_hash: str, *, poster=None, category=None) -> None:
+    def set_torrent(self, info_hash: str, *, title=None, poster=None, category=None) -> None:
         payload = {"action": "set", "hash": info_hash}
+        if title is not None:
+            payload["title"] = title
         if poster is not None:
             payload["poster"] = poster
         if category is not None:

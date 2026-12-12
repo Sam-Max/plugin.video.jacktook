@@ -218,7 +218,12 @@ def _edit_torrent(info_hash: str, field: str, prompt: int) -> bool:
 
     api = get_torrserver_api()
     try:
-        api.set_torrent(info_hash, **{field: value})
+        # TorrServer's "set" overwrites every field it receives, so send the current
+        # title, poster and category together with the one being edited.
+        current = api.get_torrent_info_by_hash(info_hash) or {}
+        fields = {key: current.get(key) or "" for key in ("title", "poster", "category")}
+        fields[field] = value
+        api.set_torrent(info_hash, **fields)
     except TorrServerError as error:
         kodilog(f"TorrServer torrent edit failed: {error}")
         if not notify_if_torrserver_unavailable(error):
