@@ -23,9 +23,10 @@ def _client():
     ("set_poster", " https://example.test/cover.png ", "poster"),
     ("set_category", " custom ", "category"),
 ])
-def test_metadata_edit_sends_only_selected_field_and_refreshes(monkeypatch, action, value, field):
+def test_metadata_edit_keeps_other_fields_and_refreshes(monkeypatch, action, value, field):
     api, session = _client()
-    session.request.return_value = _response({})
+    remote = {"title": "Remote title", "poster": "remote poster", "category": "remote category"}
+    session.request.side_effect = [_response(remote), _response({})]
     info_hash = "a" * 40
     dialog, refresh, notification = MagicMock(), MagicMock(), MagicMock()
     dialog.input.side_effect = ["   ", value]
@@ -45,11 +46,17 @@ def test_metadata_edit_sends_only_selected_field_and_refreshes(monkeypatch, acti
     notification.assert_not_called()
     save.assert_not_called()
     router._route_torrserver("torrent_action", params)
+    assert session.request.call_count == 2
     assert session.request.call_args.args == ("post", "http://localhost:5665/torrents")
-    assert json.loads(session.request.call_args.kwargs["data"]) == {
-        "action": "set", "hash": info_hash, field: value.strip(),
+    get_payload, set_payload = (
+        json.loads(call_.kwargs["data"]) for call_ in session.request.call_args_list
+    )
+    assert get_payload == {"action": "get", "hash": info_hash}
+    # TorrServer's set overwrites every field it receives, so the other fields
+    # must be sent with their current values.
+    assert set_payload == {
+        **remote, "action": "set", "hash": info_hash, field: value.strip(),
     }
-    session.request.assert_called_once()
     refresh.assert_called_once_with()
     notification.assert_not_called()
     if field == "poster":
