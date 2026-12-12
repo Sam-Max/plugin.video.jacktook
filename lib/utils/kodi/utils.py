@@ -54,7 +54,9 @@ YOUTUBE_ADDON_ID = "plugin.video.youtube"
 
 def _get_jacktorr_addon():
     try:
-        if xbmc.getCondVisibility(f"System.HasAddon({JACKTORR_ADDON_ID})"):
+        # System.HasAddon also matches disabled add-ons, and opening one makes Kodi
+        # log an error even when the caller catches it. Check the enabled state first.
+        if xbmc.getCondVisibility(f"System.AddonIsEnabled({JACKTORR_ADDON_ID})"):
             return xbmcaddon.Addon(JACKTORR_ADDON_ID)
     except Exception:
         pass
