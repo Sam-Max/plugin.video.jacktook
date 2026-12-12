@@ -254,10 +254,14 @@ def torrent_action(params):
     if action_str == "drop":
         get_torrserver_api().drop_torrent(info_hash)
     elif action_str == "remove_torrent":
-        api = get_torrserver_api()
-        response = api.remove_torrent(info_hash)
-        if getattr(response, "status_code", None) == 200:
-            delete_display_metadata(api._base_url, info_hash)
+        # The menu item removes a saved torrent in one click, so ask first.
+        if Dialog().yesno(translation(91168), translation(91167)):
+            api = get_torrserver_api()
+            response = api.remove_torrent(info_hash)
+            if getattr(response, "status_code", None) == 200:
+                delete_display_metadata(api._base_url, info_hash)
+        else:
+            needs_refresh = False
     elif action_str == "torrent_status":
         torrent_status(info_hash)
         needs_refresh = False
