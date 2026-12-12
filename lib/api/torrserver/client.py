@@ -110,10 +110,25 @@ class TorrServer:
         return response.json()
 
     def get_torrent_info_by_hash(self, hash):
-        """Not extended info"""
-        return self._normalize_json_response(
-            self._post("/torrents", data=dumps({"action": "get", "hash": hash})).json()
-        )
+        """Read and validate the metadata needed for a non-destructive edit."""
+        response = self._checked_post("/torrents", {"action": "get", "hash": hash})
+        status = response.status_code
+        try:
+            info = response.json()
+        except ValueError as exc:
+            raise TorrServerError("Invalid torrent JSON", status_code=status) from exc
+
+        if isinstance(info, list) and len(info) == 1:
+            info = self._normalize_json_response(info, status_code=status)
+        if (
+            not isinstance(info, dict)
+            or "error" in info
+            or info.get("hash", hash) != hash
+            or not all(isinstance(info.get(key), str) for key in ("title", "poster", "category"))
+            or ("data" in info and not isinstance(info["data"], str))
+        ):
+            raise TorrServerError("Invalid torrent metadata", status_code=status)
+        return info
 
     def get_torrent_info(self, link, *, timeout=None):
         """Read extended info, optionally bounding and validating a playback poll."""
@@ -216,7 +231,9 @@ class TorrServer:
         self._check_playback_response(response, endpoint)
         return response
 
-    def set_torrent(self, info_hash: str, *, title=None, poster=None, category=None) -> None:
+    def set_torrent(
+        self, info_hash: str, *, title=None, poster=None, category=None, data=None,
+    ) -> None:
         payload = {"action": "set", "hash": info_hash}
         if title is not None:
             payload["title"] = title
@@ -224,6 +241,8 @@ class TorrServer:
             payload["poster"] = poster
         if category is not None:
             payload["category"] = category
+        if data is not None:
+            payload["data"] = data
         self._checked_post("/torrents", payload)
 
     def search(self, query: str) -> List[dict]:

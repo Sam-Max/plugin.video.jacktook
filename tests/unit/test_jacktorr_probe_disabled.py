@@ -18,7 +18,9 @@ class TestJackTorrProbe:
     def test_enabled_jacktorr_is_returned(self):
         sentinel = object()
 
-        with patch.object(kodi_utils.xbmc, "getCondVisibility", return_value=True), patch.object(
+        with patch.object(kodi_utils.xbmc, "getCondVisibility", return_value=True) as visible, patch.object(
             kodi_utils.xbmcaddon, "Addon", return_value=sentinel
         ):
             assert kodi_utils._get_jacktorr_addon() is sentinel
+
+        visible.assert_called_once_with("System.AddonIsEnabled(plugin.video.jacktorr)")

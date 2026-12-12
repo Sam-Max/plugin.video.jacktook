@@ -220,8 +220,10 @@ def _edit_torrent(info_hash: str, field: str, prompt: int) -> bool:
     try:
         # TorrServer's "set" overwrites every field it receives, so send the current
         # title, poster and category together with the one being edited.
-        current = api.get_torrent_info_by_hash(info_hash) or {}
-        fields = {key: current.get(key) or "" for key in ("title", "poster", "category")}
+        current = api.get_torrent_info_by_hash(info_hash)
+        fields = {key: current[key] for key in ("title", "poster", "category")}
+        if "data" in current:
+            fields["data"] = current["data"]
         fields[field] = value
         api.set_torrent(info_hash, **fields)
     except TorrServerError as error:
