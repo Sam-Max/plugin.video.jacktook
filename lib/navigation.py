@@ -675,7 +675,8 @@ def search_menu(params):
         directory_items.append((build_url("clear_search_history"), clear_li, False))
 
     add_directory_items_batch(directory_items)
-    end_of_directory()
+    # Recent searches change on every search, so Kodi must not reuse a cached listing.
+    end_of_directory(cache=False)
     apply_section_view("view.main")
 
 

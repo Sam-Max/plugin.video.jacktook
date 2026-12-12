@@ -1,6 +1,10 @@
 ## Unreleased
 - TorrServer: Jacktook now handles torrent playback, library browsing, search history and server settings without the JackTorr add-on. In **Settings → Services**, select **TorrServer (built-in or external)**, then turn on **Use built-in TorrServer** in **Settings → TorrServer** on Android arm/arm64 or Linux x64. Jacktook downloads and verifies the binary with SHA256 on first use. The built-in option is off by default; an external TorrServer can still be configured.
 - Translations: Language folders now use Kodi's standard names (`resource.language.en_gb`, …). Kodi 23 no longer reads folders named after the language (`English`, …), which left menus and settings without text.
+- Torrents: Changing a torrent's category or poster keeps its title. Before, the title was erased and the torrent disappeared from the lists.
+- Torrents: Remove from the torrent context menu asks for confirmation before deleting the torrent from TorrServer.
+- Search: Recent searches appear without restarting Kodi.
+- JackTorr: Jacktook no longer opens JackTorr while it is disabled, so Kodi stops logging an error on every Torrents menu.
 
 ## 1.23.0
 - Torrents: The Torrents menu now offers "Add torrent/magnet" (magnet/URL or .torrent file) and "Torrents" (category listing); the Torznab search entry was removed.
