@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 
 from lib.clients.floppy import (
@@ -49,6 +51,7 @@ def test_normalize_progress_episode_uses_show_id():
     item = normalize_progress_entry(
         {
             "media_type": "episode",
+            "source": "tmdb",
             "media_id": "1399",
             "season_number": 1,
             "episode_number": 2,
@@ -106,6 +109,72 @@ def test_normalize_media_movie():
 def test_normalize_media_rejects_wrong_type():
     entry = {"item": {"media_id": "456", "media_type": "tv"}}
     assert normalize_media_entry(entry, "movie") is None
+
+
+def test_normalize_progress_prefers_ids_tmdb_over_foreign_media_id():
+    item = normalize_progress_entry(
+        {
+            "media_type": "movie",
+            "source": "imdb",
+            "media_id": "tt0133093",
+            "ids": {"tmdb": "603", "imdb": "tt0133093"},
+            "title": "The Matrix",
+            "position_seconds": 100,
+            "duration_seconds": 1000,
+        }
+    )
+
+    assert item["tmdb_id"] == "603"
+
+
+def test_normalize_media_prefers_ids_tmdb_over_foreign_media_id():
+    item = normalize_media_entry(
+        {
+            "status": 1,
+            "item": {
+                "media_type": "movie",
+                "source": "imdb",
+                "media_id": "tt0133093",
+                "ids": {"tmdb": "603", "imdb": "tt0133093"},
+                "title": "The Matrix",
+            },
+        },
+        "movie",
+    )
+
+    assert item["tmdb_id"] == "603"
+    assert item["ids"]["imdb"] == "tt0133093"
+
+
+def test_normalize_progress_uses_native_tmdb_media_id():
+    item = normalize_progress_entry(
+        {
+            "media_type": "movie",
+            "source": "tmdb",
+            "media_id": "603",
+            "title": "The Matrix",
+            "position_seconds": 100,
+            "duration_seconds": 1000,
+        }
+    )
+
+    assert item["tmdb_id"] == "603"
+
+
+def test_normalize_media_uses_native_tmdb_media_id():
+    item = normalize_media_entry(
+        {
+            "item": {
+                "media_type": "tv",
+                "source": "tmdb",
+                "media_id": "1399",
+                "title": "Game of Thrones",
+            },
+        },
+        "tv",
+    )
+
+    assert item["tmdb_id"] == "1399"
 
 
 def test_scrobble_movie_payload():
@@ -204,3 +273,466 @@ def test_test_connection_reports_failed_check():
 
     client = _FakeFloppyClient(({}, {}, {}, {}))
     assert client.test_connection() == (True, "")
+
+
+def test_get_list_items_normalizes_nested_episode_item():
+    client = _FakeFloppyClient(
+        (
+            {
+                "results": [
+                    {
+                        "id": 42,
+                        "status": 1,
+                        "item": {
+                            "media_type": "episode",
+                            "source": "tmdb",
+                            "media_id": "1399",
+                            "ids": {"tmdb": "1399"},
+                            "season_number": 3,
+                            "episode_number": 4,
+                            "title": "And Now His Watch Is Ended",
+                            "series_title": "Game of Thrones",
+                        },
+                    }
+                ],
+                "pagination": {"next": None},
+            },
+        )
+    )
+
+    items = client.get_list_items(7)
+
+    assert len(items) == 1
+    assert items[0]["mode"] == "tv"
+    assert items[0]["media_type"] == "episode"
+    assert items[0]["tmdb_id"] == "1399"
+    assert items[0]["season"] == 3
+    assert items[0]["episode"] == 4
+    assert items[0]["title"] == "Game of Thrones"
+    assert items[0]["episode_title"] == "And Now His Watch Is Ended"
+
+
+def test_get_list_items_preserves_flat_episode_rows():
+    client = _FakeFloppyClient(
+        (
+            {
+                "results": [
+                    {
+                        "media_type": "episode",
+                        "source": "tmdb",
+                        "media_id": "1399",
+                        "ids": {"tmdb": "1399"},
+                        "season_number": 1,
+                        "episode_number": 2,
+                        "title": "Winter Is Coming",
+                        "series_title": "Game of Thrones",
+                    }
+                ],
+                "pagination": {"next": None},
+            },
+        )
+    )
+
+    items = client.get_list_items(7)
+
+    assert [(item["tmdb_id"], item["season"], item["episode"]) for item in items] == [
+        ("1399", 1, 2)
+    ]
+
+
+def test_get_list_items_prefers_ids_tmdb_over_foreign_media_id():
+    client = _FakeFloppyClient(
+        (
+            {
+                "results": [
+                    {
+                        "id": 1,
+                        "item": {
+                            "media_type": "tv",
+                            "source": "tvdb",
+                            "media_id": "121361",
+                            "ids": {"tmdb": "1399", "tvdb": "121361"},
+                            "title": "Game of Thrones",
+                        },
+                    }
+                ],
+                "pagination": {"next": None},
+            },
+        )
+    )
+
+    items = client.get_list_items(7)
+
+    assert [item["tmdb_id"] for item in items] == ["1399"]
+
+
+def test_get_list_items_uses_native_tmdb_media_id():
+    client = _FakeFloppyClient(
+        (
+            {
+                "results": [
+                    {
+                        "id": 1,
+                        "item": {
+                            "media_type": "movie",
+                            "source": "tmdb",
+                            "media_id": "603",
+                            "title": "The Matrix",
+                        },
+                    }
+                ],
+                "pagination": {"next": None},
+            },
+        )
+    )
+
+    items = client.get_list_items(7)
+
+    assert [item["tmdb_id"] for item in items] == ["603"]
+
+
+def test_get_list_items_skips_rows_without_tmdb_mapping():
+    client = _FakeFloppyClient(
+        (
+            {
+                "results": [
+                    {
+                        "id": 1,
+                        "item": {
+                            "media_type": "movie",
+                            "source": "imdb",
+                            "media_id": "tt0133093",
+                            "title": "The Matrix",
+                        },
+                    },
+                    {
+                        "id": 2,
+                        "item": {
+                            "media_type": "episode",
+                            "source": "tvdb",
+                            "media_id": "555",
+                            "season_number": 1,
+                            "episode_number": 1,
+                            "title": "Pilot",
+                            "series_title": "Some Show",
+                        },
+                    },
+                ],
+                "pagination": {"next": None},
+            },
+        )
+    )
+
+    assert client.get_list_items(7) == []
+
+
+def test_get_progress_skips_rows_without_tmdb_mapping():
+    client = _FakeFloppyClient(
+        (
+            {
+                "results": [
+                    {
+                        "media_type": "movie",
+                        "source": "imdb",
+                        "media_id": "tt0133093",
+                        "title": "The Matrix",
+                        "position_seconds": 100,
+                        "duration_seconds": 1000,
+                    },
+                    {
+                        "media_type": "movie",
+                        "source": "tmdb",
+                        "media_id": "603",
+                        "title": "The Matrix",
+                        "position_seconds": 200,
+                        "duration_seconds": 1000,
+                    },
+                ],
+                "pagination": {"next": None},
+            },
+        )
+    )
+
+    items = client.get_progress()
+
+    assert [item["tmdb_id"] for item in items] == ["603"]
+
+
+@pytest.fixture(autouse=True)
+def _stub_tmdb_get(monkeypatch):
+    """TMDB resolution must never hit the network in tests."""
+    monkeypatch.setattr("lib.clients.tmdb.utils.utils.tmdb_get", lambda *args, **kwargs: None)
+
+
+def _fake_tmdb_get(monkeypatch, results, calls):
+    def fake(path, params=None):
+        calls.append((path, params))
+        return SimpleNamespace(**results)
+
+    monkeypatch.setattr("lib.clients.tmdb.utils.utils.tmdb_get", fake)
+
+
+def test_normalize_media_preserves_external_ids_without_tmdb():
+    item = normalize_media_entry(
+        {
+            "item": {
+                "media_type": "movie",
+                "source": "imdb",
+                "media_id": "tt0133093",
+                "ids": {"tvdb": "999"},
+                "title": "The Matrix",
+            }
+        },
+        "movie",
+    )
+
+    assert item is not None
+    assert item["tmdb_id"] is None
+    assert item["ids"]["imdb"] == "tt0133093"
+    assert item["ids"]["tvdb"] == "999"
+
+
+def test_normalize_progress_preserves_external_ids_without_tmdb():
+    item = normalize_progress_entry(
+        {
+            "media_type": "episode",
+            "source": "tvdb",
+            "media_id": "121361",
+            "ids": {"imdb": "tt0944947"},
+            "season_number": 1,
+            "episode_number": 2,
+            "title": "Winter Is Coming",
+            "series_title": "Game of Thrones",
+            "position_seconds": 300,
+            "duration_seconds": 3600,
+        }
+    )
+
+    assert item is not None
+    assert item["tmdb_id"] is None
+    assert item["ids"]["tvdb"] == "121361"
+    assert item["ids"]["imdb"] == "tt0944947"
+
+
+def test_complete_ids_includes_only_known_identifiers():
+    from lib.clients.floppy import complete_ids
+
+    assert complete_ids({"tmdb_id": "603", "ids": {"imdb": "tt0133093"}}) == {
+        "tmdb_id": "603",
+        "imdb_id": "tt0133093",
+    }
+    assert complete_ids({"ids": {"tvdb_id": "121361"}}) == {"tvdb_id": "121361"}
+
+
+def test_get_media_resolves_tmdb_from_imdb_source(monkeypatch):
+    calls = []
+    _fake_tmdb_get(monkeypatch, {"movie_results": [{"id": 603}], "tv_results": []}, calls)
+    client = _FakeFloppyClient(
+        (
+            {
+                "results": [
+                    {
+                        "item": {
+                            "media_type": "movie",
+                            "source": "imdb",
+                            "media_id": "tt0133093",
+                            "title": "The Matrix",
+                        }
+                    }
+                ],
+                "pagination": {"next": None},
+            },
+        )
+    )
+
+    items = client.get_media("movie")
+
+    assert [item["tmdb_id"] for item in items] == ["603"]
+    assert items[0]["ids"]["tmdb"] == "603"
+    assert calls == [("find_by_imdb_id", "tt0133093")]
+
+
+def test_completed_progress_needs_no_lookup(monkeypatch):
+    calls = []
+    _fake_tmdb_get(monkeypatch, {"movie_results": [{"id": 603}]}, calls)
+    row = {"media_type": "movie", "ids": {"imdb": "tt0133093"}, "completed": True}
+    client = _FakeFloppyClient(({"results": [row], "pagination": {"next": None}},))
+    assert client.get_progress() == []
+    assert calls == []
+
+
+def test_get_media_falls_back_to_tvdb_for_tv(monkeypatch):
+    calls = []
+
+    def fake(path, params=None):
+        calls.append((path, params))
+        if path == "find_by_tvdb":
+            return SimpleNamespace(tv_results=[{"id": 1399}])
+        return SimpleNamespace(tv_results=[])
+
+    monkeypatch.setattr("lib.clients.tmdb.utils.utils.tmdb_get", fake)
+    client = _FakeFloppyClient(
+        (
+            {
+                "results": [
+                    {
+                        "item": {
+                            "media_type": "tv",
+                            "source": "tvdb",
+                            "media_id": "121361",
+                            "ids": {"imdb": "tt0944947"},
+                            "title": "Game of Thrones",
+                        }
+                    }
+                ],
+                "pagination": {"next": None},
+            },
+        )
+    )
+
+    items = client.get_media("tv")
+
+    assert [item["tmdb_id"] for item in items] == ["1399"]
+    assert calls == [
+        ("find_by_imdb_id", "tt0944947"),
+        ("find_by_tvdb", "121361"),
+    ]
+
+
+def test_get_list_items_resolves_episode_parent_show_from_tvdb(monkeypatch):
+    calls = []
+    _fake_tmdb_get(monkeypatch, {"tv_results": [{"id": 1399}]}, calls)
+    client = _FakeFloppyClient(
+        (
+            {
+                "results": [
+                    {
+                        "id": 3,
+                        "item": {
+                            "media_type": "episode",
+                            "source": "tvdb",
+                            "media_id": "121361",
+                            "season_number": 2,
+                            "episode_number": 5,
+                            "title": "The Climb",
+                            "series_title": "Game of Thrones",
+                        },
+                    }
+                ],
+                "pagination": {"next": None},
+            },
+        )
+    )
+
+    items = client.get_list_items(7)
+
+    assert [(i["tmdb_id"], i["season"], i["episode"]) for i in items] == [("1399", 2, 5)]
+    assert calls == [("find_by_tvdb", "121361")]
+
+
+def test_get_progress_skips_when_tmdb_resolution_fails(monkeypatch):
+    calls = []
+    _fake_tmdb_get(monkeypatch, {"movie_results": [], "tv_results": []}, calls)
+    client = _FakeFloppyClient(
+        (
+            {
+                "results": [
+                    {
+                        "media_type": "movie",
+                        "source": "imdb",
+                        "media_id": "tt0000000",
+                        "title": "Unknown",
+                        "position_seconds": 1,
+                        "duration_seconds": 10,
+                    }
+                ],
+                "pagination": {"next": None},
+            },
+        )
+    )
+
+    assert client.get_progress() == []
+    assert calls == [("find_by_imdb_id", "tt0000000")]
+
+
+def test_get_media_uses_existing_tmdb_without_resolving(monkeypatch):
+    calls = []
+    _fake_tmdb_get(monkeypatch, {"movie_results": [{"id": 1}]}, calls)
+    client = _FakeFloppyClient(
+        (
+            {
+                "results": [
+                    {
+                        "item": {
+                            "media_type": "movie",
+                            "source": "imdb",
+                            "media_id": "tt0133093",
+                            "ids": {"tmdb": "603"},
+                            "title": "The Matrix",
+                        }
+                    }
+                ],
+                "pagination": {"next": None},
+            },
+        )
+    )
+
+    assert [i["tmdb_id"] for i in client.get_media("movie")] == ["603"]
+    assert calls == []
+
+
+def test_movie_resolution_never_tries_tvdb(monkeypatch):
+    calls = []
+    _fake_tmdb_get(monkeypatch, {"tv_results": [{"id": 1399}]}, calls)
+    client = _FakeFloppyClient(
+        (
+            {
+                "results": [
+                    {
+                        "item": {
+                            "media_type": "movie",
+                            "source": "tvdb",
+                            "media_id": "999",
+                            "title": "Not A Show",
+                        }
+                    }
+                ],
+                "pagination": {"next": None},
+            },
+        )
+    )
+
+    assert client.get_media("movie") == []
+    assert calls == []
+
+
+def test_get_media_skips_rows_without_tmdb_mapping():
+    client = _FakeFloppyClient(
+        (
+            {
+                "results": [
+                    {
+                        "item": {
+                            "media_type": "movie",
+                            "source": "tvdb",
+                            "media_id": "12345",
+                            "title": "Some Show",
+                        },
+                    },
+                    {
+                        "item": {
+                            "media_type": "movie",
+                            "source": "tmdb",
+                            "media_id": "603",
+                            "title": "The Matrix",
+                        },
+                    },
+                ],
+                "pagination": {"next": None},
+            },
+        )
+    )
+
+    items = client.get_media("movie")
+
+    assert [item["tmdb_id"] for item in items] == ["603"]

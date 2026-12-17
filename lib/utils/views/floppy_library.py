@@ -7,7 +7,12 @@ folder, exactly like the Nuvio and TMDB library views.
 
 from xbmcplugin import setContent
 
-from lib.clients.floppy import FloppyClient, is_floppy_enabled, media_details
+from lib.clients.floppy import (
+    FloppyClient,
+    complete_ids,
+    is_floppy_enabled,
+    media_details,
+)
 from lib.utils.general.utils import set_media_infoTag, set_pluging_category
 from lib.utils.kodi.utils import (
     add_directory_items_batch,
@@ -61,7 +66,7 @@ def show_floppy_library(params):
         if mode == "tv":
             url = build_url(
                 "show_seasons_details",
-                ids={"tmdb_id": item["tmdb_id"]},
+                ids=complete_ids(item),
                 mode="tv",
                 media_type="tv",
             )
@@ -73,7 +78,7 @@ def show_floppy_library(params):
                 mode="movies",
                 media_type="movies",
                 query=label,
-                ids={"tmdb_id": item["tmdb_id"]},
+                ids=complete_ids(item),
             )
             is_folder = False
         directory_items.append((url, list_item, is_folder))

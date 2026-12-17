@@ -7,7 +7,12 @@ menu has a single Watchlist entry.
 
 from xbmcplugin import setContent
 
-from lib.clients.floppy import FloppyClient, is_floppy_enabled, media_details
+from lib.clients.floppy import (
+    FloppyClient,
+    complete_ids,
+    is_floppy_enabled,
+    media_details,
+)
 from lib.utils.general.utils import set_media_infoTag, set_pluging_category
 from lib.utils.kodi.utils import (
     add_directory_items_batch,
@@ -40,7 +45,7 @@ def _movie_item(item):
         mode="movies",
         media_type="movies",
         query=label,
-        ids={"tmdb_id": item["tmdb_id"]},
+        ids=complete_ids(item),
     )
     return url, list_item, False
 
@@ -53,7 +58,7 @@ def _show_item(item):
     set_media_infoTag(list_item, data=media_details(item), mode="tv")
     url = build_url(
         "show_seasons_details",
-        ids={"tmdb_id": item["tmdb_id"]},
+        ids=complete_ids(item),
         mode="tv",
         media_type="tv",
     )
@@ -66,12 +71,10 @@ def show_floppy_watchlist(params=None):
 
     client = FloppyClient()
     directory_items = [
-        _movie_item(item)
-        for item in client.get_media("movie", status=WATCHLIST_STATUS)
+        _movie_item(item) for item in client.get_media("movie", status=WATCHLIST_STATUS)
     ]
     directory_items.extend(
-        _show_item(item)
-        for item in client.get_media("tv", status=WATCHLIST_STATUS)
+        _show_item(item) for item in client.get_media("tv", status=WATCHLIST_STATUS)
     )
 
     add_directory_items_batch(directory_items)

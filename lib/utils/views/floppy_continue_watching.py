@@ -7,7 +7,7 @@ resolve IMDb/TVDB ids and start playback at the reported position.
 
 from xbmcplugin import setContent
 
-from lib.clients.floppy import FloppyClient, is_floppy_enabled
+from lib.clients.floppy import FloppyClient, complete_ids, is_floppy_enabled
 from lib.utils.general.utils import (
     format_season_episode,
     set_media_infoTag,
@@ -33,6 +33,7 @@ def has_floppy_continue_watching_items():
 
 def _details(item, label):
     image = item.get("image") or ""
+    ids = complete_ids(item)
     return {
         "id": item["tmdb_id"],
         "title": label,
@@ -40,6 +41,8 @@ def _details(item, label):
         "overview": "",
         "poster": image,
         "fanart": image,
+        "imdb_id": ids.get("imdb_id", ""),
+        "tvdb_id": ids.get("tvdb_id", ""),
     }
 
 
@@ -67,7 +70,7 @@ def show_floppy_continue_watching(params=None):
             "mode": item["mode"],
             "media_type": "tv" if item["mode"] == "tv" else "movies",
             "query": label,
-            "ids": {"tmdb_id": item["tmdb_id"]},
+            "ids": complete_ids(item),
             "resume_percent": item["percent"],
         }
         if item["mode"] == "tv":

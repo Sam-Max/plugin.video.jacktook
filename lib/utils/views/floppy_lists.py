@@ -7,7 +7,12 @@ playback or browse action as the equivalent library row.
 
 from xbmcplugin import setContent
 
-from lib.clients.floppy import FloppyClient, is_floppy_enabled, media_details
+from lib.clients.floppy import (
+    FloppyClient,
+    complete_ids,
+    is_floppy_enabled,
+    media_details,
+)
 from lib.utils.general.utils import (
     format_season_episode,
     set_media_infoTag,
@@ -88,7 +93,7 @@ def show_floppy_list_items(params):
         if mode == "tv" and item.get("media_type") == "tv":
             url = build_url(
                 "show_seasons_details",
-                ids={"tmdb_id": item["tmdb_id"]},
+                ids=complete_ids(item),
                 mode="tv",
                 media_type="tv",
             )
@@ -99,7 +104,7 @@ def show_floppy_list_items(params):
                 "mode": mode,
                 "media_type": "tv" if mode == "tv" else "movies",
                 "query": label,
-                "ids": {"tmdb_id": item["tmdb_id"]},
+                "ids": complete_ids(item),
             }
             if mode == "tv":
                 url_kwargs["tv_data"] = {

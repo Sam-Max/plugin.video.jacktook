@@ -184,13 +184,105 @@ def _non_negative_number(value):
     return number if number > 0 else 0.0
 
 
-def _media_tmdb_id(entry):
-    ids = entry.get("ids")
-    if isinstance(ids, dict):
-        tmdb_id = _clean_id(ids.get("tmdb"))
-        if tmdb_id:
-            return tmdb_id
-    return _clean_id(entry.get("media_id"))
+def _external_ids(entry):
+    """Collect the provider ids carried by one Floppy entry.
+
+    Explicit ``ids`` win; ``media_id`` is trusted only from the provider
+    named by ``source``, so a foreign id is never mistaken for TMDB.
+    """
+    ids = {}
+    if not isinstance(entry, dict):
+        return ids
+    raw_ids = entry.get("ids")
+    if isinstance(raw_ids, dict):
+        pairs = (
+            ("tmdb", "tmdb"),
+            ("tmdb_id", "tmdb"),
+            ("imdb", "imdb"),
+            ("imdb_id", "imdb"),
+            ("tvdb", "tvdb"),
+            ("tvdb_id", "tvdb"),
+        )
+        for key, provider in pairs:
+            value = _clean_id(raw_ids.get(key))
+            if value and provider not in ids:
+                ids[provider] = value
+    source = _clean_text(entry.get("source")).lower()
+    if source in ("tmdb", "imdb", "tvdb") and source not in ids:
+        value = _clean_id(entry.get("media_id"))
+        if value:
+            ids[source] = value
+    return ids
+
+
+def complete_ids(item):
+    """Build the ``tmdb_id``/``imdb_id``/``tvdb_id`` dict sent in view URLs."""
+    ids = _external_ids(item)
+    complete = {}
+    tmdb_id = _clean_id(item.get("tmdb_id")) or ids.get("tmdb")
+    if tmdb_id:
+        complete["tmdb_id"] = tmdb_id
+    if ids.get("imdb"):
+        complete["imdb_id"] = ids["imdb"]
+    if ids.get("tvdb"):
+        complete["tvdb_id"] = ids["tvdb"]
+    return complete
+
+
+def _found_result_id(found, attr):
+    results = getattr(found, attr, None) or []
+    if not results:
+        return None
+    try:
+        return _clean_id(results[0]["id"])
+    except (KeyError, IndexError, TypeError):
+        return None
+
+
+def _resolve_missing_tmdb(item):
+    """Resolve a missing TMDB id via the cached ``tmdb_get`` find lookups.
+
+    IMDb is tried first, then TVDB for TV shows and episodes (whose ids
+    name the parent show). Returns None when nothing resolves, so the
+    caller skips the item instead of guessing.
+    """
+    ids = item.get("ids") or {}
+    imdb_id = _clean_id(ids.get("imdb")) or _clean_id(ids.get("imdb_id"))
+    tvdb_id = _clean_id(ids.get("tvdb")) or _clean_id(ids.get("tvdb_id"))
+    if not imdb_id and not tvdb_id:
+        return None
+    is_tv = item.get("media_type") in ("tv", "episode")
+    try:
+        from lib.clients.tmdb.utils.utils import tmdb_get
+    except Exception:
+        return None
+    try:
+        if imdb_id:
+            found = tmdb_get("find_by_imdb_id", imdb_id)
+            resolved = _found_result_id(found, "tv_results" if is_tv else "movie_results")
+            if resolved:
+                return resolved
+        if is_tv and tvdb_id:
+            found = tmdb_get("find_by_tvdb", tvdb_id)
+            return _found_result_id(found, "tv_results")
+    except Exception:
+        return None
+    return None
+
+
+def _apply_tmdb_resolution(item):
+    """Fill in a missing TMDB id, or return None when it cannot resolve."""
+    if item is None or item.get("tmdb_id"):
+        return item
+    tmdb_id = _resolve_missing_tmdb(item)
+    if not tmdb_id:
+        return None
+    item = dict(item)
+    item["tmdb_id"] = tmdb_id
+    ids = dict(item.get("ids") or {})
+    ids["tmdb"] = tmdb_id
+    item["ids"] = ids
+    return item
 
 
 def normalize_progress_entry(entry):
@@ -202,8 +294,9 @@ def normalize_progress_entry(entry):
     if media_type not in ("movie", "episode"):
         return None
 
-    tmdb_id = _media_tmdb_id(entry)
-    if not tmdb_id:
+    ids = _external_ids(entry)
+    tmdb_id = ids.get("tmdb")
+    if not tmdb_id and not ids.get("imdb") and not ids.get("tvdb"):
         return None
 
     season = episode = None
@@ -221,12 +314,14 @@ def normalize_progress_entry(entry):
 
     series_title = _clean_text(entry.get("series_title"))
     episode_title = _clean_text(entry.get("title"))
-    title = series_title or episode_title or f"TMDB {tmdb_id}"
+    fallback = f"TMDB {tmdb_id}" if tmdb_id else ids.get("imdb") or ids.get("tvdb") or "Unknown"
+    title = series_title or episode_title or fallback
 
     return {
         "mode": "movies" if media_type == "movie" else "tv",
         "media_type": media_type,
         "tmdb_id": tmdb_id,
+        "ids": ids,
         "title": title,
         "series_title": series_title,
         "episode_title": episode_title,
@@ -253,8 +348,13 @@ def normalize_media_entry(entry, media_type):
     if item_media_type not in ("movie", "tv") or item_media_type != media_type:
         return None
 
-    tmdb_id = _clean_id(item.get("media_id")) or _media_tmdb_id(item)
-    if not tmdb_id:
+    raw_ids = item.get("ids")
+    ids = {}
+    if isinstance(raw_ids, dict):
+        ids = {key: str(value) for key, value in raw_ids.items() if value}
+    ids.update(_external_ids(item))
+    tmdb_id = ids.get("tmdb")
+    if not tmdb_id and not ids.get("imdb") and not ids.get("tvdb"):
         return None
 
     release = _clean_text(item.get("release_datetime"))
@@ -262,17 +362,20 @@ def normalize_media_entry(entry, media_type):
     if not isinstance(genres, list):
         genres = []
 
-    ids = item.get("ids")
-    if not isinstance(ids, dict):
-        ids = {}
-    ids = {key: str(value) for key, value in ids.items() if value}
+    title = (
+        _clean_text(item.get("title"))
+        or (f"TMDB {tmdb_id}" if tmdb_id else None)
+        or ids.get("imdb")
+        or ids.get("tvdb")
+        or "Unknown"
+    )
 
     return {
         "mode": "movies" if media_type == "movie" else "tv",
         "media_type": media_type,
         "tmdb_id": tmdb_id,
         "ids": ids,
-        "title": _clean_text(item.get("title")) or f"TMDB {tmdb_id}",
+        "title": title,
         "original_title": _clean_text(item.get("original_title")),
         "overview": _clean_text(item.get("synopsis")),
         "image": _clean_text(item.get("card_image") or item.get("image")),
@@ -411,19 +514,25 @@ class FloppyClient:
         """Return normalized in-progress movies and episodes."""
         entries = self.get_pages("playback/progress")
         items = (normalize_progress_entry(entry) for entry in entries)
-        return [item for item in items if item and not item["completed"]]
+        resolved = (
+            _apply_tmdb_resolution(item) for item in items if item and not item["completed"]
+        )
+        return [item for item in resolved if item]
 
     def get_media(self, media_type, status=None):
         """Return normalized tracked movies or TV shows."""
         params = {"status": status} if status is not None else None
         entries = self.get_pages(f"media/{media_type}", params)
-        items = (normalize_media_entry(entry, media_type) for entry in entries)
+        items = (
+            _apply_tmdb_resolution(normalize_media_entry(entry, media_type)) for entry in entries
+        )
         return [item for item in items if item]
 
     def get_lists(self):
         """Return the server's user lists."""
         return [
-            entry for entry in self.get_pages("lists")
+            entry
+            for entry in self.get_pages("lists")
             if isinstance(entry, dict) and entry.get("id") is not None
         ]
 
@@ -437,9 +546,10 @@ class FloppyClient:
             if media_type in ("movie", "tv"):
                 normalized = normalize_media_entry(entry, media_type)
             elif media_type == "episode":
-                normalized = normalize_progress_entry(entry)
+                normalized = normalize_progress_entry(item)
             else:
                 normalized = None
+            normalized = _apply_tmdb_resolution(normalized)
             if normalized:
                 items.append(normalized)
         return items
