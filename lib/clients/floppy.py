@@ -27,11 +27,12 @@ WATCHED_THRESHOLD = 80.0
 REQUEST_TIMEOUT = 10
 PAGE_SIZE = 50
 MAX_PAGES = 20
+# Only the permissions the addon actually reads are required here. Optional
+# permissions such as lists:read (absent on default tracking tokens) and
+# sync:read (not used by the addon) must not fail the connection test.
 READ_CHECKS = (
     ("watchlist:read", "media/movie", {"limit": 1}),
     ("progress:read", "playback/progress", {"limit": 1}),
-    ("lists:read", "lists", {"limit": 1}),
-    ("sync:read", "sync/connections", None),
 )
 
 
@@ -497,17 +498,78 @@ class FloppyClient:
             offset += len(results)
         return collected
 
+    def _connection_status(self, path, params=None, authenticated=True):
+        """Return the HTTP status of one connection-test probe, or None on transport failure.
+
+        Kept separate from ``get`` so ordinary reads keep their behavior.
+        Probes never log the URL or the token.
+        """
+        try:
+            url = self.api_url(path)
+        except ValueError:
+            return None
+        headers = {"Accept": "application/json"}
+        if authenticated:
+            headers["Authorization"] = f"Bearer {self.token}"
+        try:
+            response = requests.get(
+                url,
+                headers=headers,
+                params=params,
+                timeout=REQUEST_TIMEOUT,
+            )
+        except requests.RequestException as error:
+            kodilog(f"[FLOPPY] connection test {path} transport failure ({type(error).__name__})")
+            return None
+        if response.status_code == 200 and not isinstance(response.json(), dict):
+            raise ValueError("Expected a Floppy JSON object")
+        return response.status_code
+
     def test_connection(self):
-        """Check the configured URL/token against Floppy's read endpoints."""
+        """Check reachability, then the token against Floppy's core read endpoints.
+
+        The public ``info`` endpoint proves the server is reachable without
+        the token. The protected checks are limited to ``watchlist:read``
+        and ``progress:read``. Returns ``(ok, detail)`` where detail is a
+        stable diagnostic code for the caller to localize; it never
+        contains the token.
+        """
         if not self.base_url or not self.token:
-            return False, "missing configuration"
+            return False, "missing-configuration"
         try:
             normalize_base_url(self.base_url)
         except ValueError:
-            return False, "invalid base URL"
+            return False, "invalid-base-url"
+
+        try:
+            status = self._connection_status("info", authenticated=False)
+        except ValueError:
+            return False, "server-error"
+        if status is None or 400 <= status < 500:
+            return False, "server-unreachable"
+        if status != 200:
+            return False, "server-error"
+
+        token_proven = False
         for label, path, params in READ_CHECKS:
-            if self.get(path, params) is None:
-                return False, label
+            try:
+                status = self._connection_status(path, params)
+            except ValueError:
+                return False, "server-error"
+            if status == 200:
+                token_proven = True
+                continue
+            if status == 401:
+                return False, "invalid-token"
+            if status == 403:
+                # 403 can mean an invalid/expired token or a missing scope;
+                # only a prior successful protected check proves the token.
+                if token_proven:
+                    return False, f"missing-scope:{label}"
+                return False, "invalid-token-or-missing-scope"
+            if status is None:
+                return False, "server-unreachable"
+            return False, "server-error"
         return True, ""
 
     def get_progress(self):

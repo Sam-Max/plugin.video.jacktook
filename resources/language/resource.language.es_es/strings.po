@@ -4872,8 +4872,8 @@ msgid "Test Floppy connection"
 msgstr "Probar conexión con Floppy"
 
 msgctxt "#91094"
-msgid "Check the configured Floppy URL and token against the server."
-msgstr "Comprueba la URL y el token de Floppy contra el servidor."
+msgid "Check the configured Floppy URL and token against the server: first the public server info endpoint, then the required watchlist:read and progress:read permissions. Optional lists:read and sync:read permissions are not required."
+msgstr "Comprueba la URL y el token de Floppy contra el servidor: primero el endpoint público de información del servidor y después los permisos obligatorios watchlist:read y progress:read. Los permisos opcionales lists:read y sync:read no son obligatorios."
 
 msgctxt "#91095"
 msgid "Floppy connection successful."
@@ -5166,3 +5166,31 @@ msgstr "¿Quieres eliminar este torrent de TorrServer?"
 msgctxt "#91168"
 msgid "Remove torrent"
 msgstr "Eliminar torrent"
+
+msgctxt "#91169"
+msgid "Floppy connection failed: missing configuration. Set the server URL and API token in the Floppy settings."
+msgstr "Error de conexión con Floppy: falta la configuración. Indica la URL del servidor y el token de API en los ajustes de Floppy."
+
+msgctxt "#91170"
+msgid "Floppy connection failed: invalid server URL. Check the Floppy server URL in the settings."
+msgstr "Error de conexión con Floppy: la URL del servidor no es válida. Comprueba la URL del servidor Floppy en los ajustes."
+
+msgctxt "#91171"
+msgid "Floppy server unreachable. Check the server URL and that the Floppy server is running."
+msgstr "No se puede conectar con el servidor Floppy. Comprueba la URL del servidor y que el servidor Floppy esté en marcha."
+
+msgctxt "#91172"
+msgid "Floppy server error. Try again later; if it persists, check the Floppy server logs."
+msgstr "Error del servidor Floppy. Inténtalo de nuevo más tarde; si persiste, comprueba los registros del servidor Floppy."
+
+msgctxt "#91173"
+msgid "Floppy token invalid or expired. Create a new token in Floppy under Settings > Access & Tokens."
+msgstr "El token de Floppy no es válido o ha caducado. Crea un token nuevo en Floppy, en Ajustes > Acceso y tokens."
+
+msgctxt "#91174"
+msgid "Floppy rejected the token: it may be invalid or expired, or it may be missing the required watchlist:read or progress:read permission."
+msgstr "Floppy rechazó el token: puede que no sea válido o haya caducado, o que le falte el permiso obligatorio watchlist:read o progress:read."
+
+msgctxt "#91175"
+msgid "The Floppy token is missing the required %s permission."
+msgstr "Al token de Floppy le falta el permiso obligatorio %s."

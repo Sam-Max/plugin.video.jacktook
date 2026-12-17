@@ -1798,7 +1798,19 @@ def floppy_test(params):
     if ok:
         Dialog().ok(translation(91093), translation(91095))
         return
-    Dialog().ok(translation(91093), f"{translation(91096)}: {detail}")
+    detail_messages = {
+        "missing-configuration": translation(91169),
+        "invalid-base-url": translation(91170),
+        "server-unreachable": translation(91171),
+        "server-error": translation(91172),
+        "invalid-token": translation(91173),
+        "invalid-token-or-missing-scope": translation(91174),
+    }
+    if detail.startswith("missing-scope:"):
+        message = translation(91175) % detail.partition(":")[2]
+    else:
+        message = detail_messages.get(detail) or f"{translation(91096)}: {detail}"
+    Dialog().ok(translation(91093), message)
 
 
 _NUVIO_LIBRARY_POSTER_SIZE = "w500"

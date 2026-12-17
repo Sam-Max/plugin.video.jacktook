@@ -553,7 +553,7 @@ root_menu_items = [
         "condition": is_nuvio_progress_sync_enabled,
     },
     {
-        "name": 91089,
+        "name": 91097,
         "icon": "library.png",
         "action": "floppy_menu",
         "condition": is_floppy_enabled,

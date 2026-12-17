@@ -1,6 +1,8 @@
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import requests
 
 from lib.clients.floppy import (
     FloppyClient,
@@ -267,12 +269,202 @@ def test_get_pages_follows_pagination():
     assert client.paths[1][1]["offset"] == 2
 
 
-def test_test_connection_reports_failed_check():
-    client = _FakeFloppyClient(({}, {}, None))
-    assert client.test_connection() == (False, "lists:read")
+class _FakeHttpResponse:
+    def __init__(self, status_code, payload=None):
+        self.status_code = status_code
+        self._payload = payload if payload is not None else {}
 
-    client = _FakeFloppyClient(({}, {}, {}, {}))
+    def json(self):
+        return self._payload
+
+
+def _http_client(monkeypatch, outcomes, base_url="http://floppy.local", token="secret-token"):
+    remaining = list(outcomes)
+    calls = []
+
+    def fake_get(url, headers=None, params=None, timeout=None):
+        calls.append({"url": url, "headers": dict(headers or {}), "params": params})
+        outcome = remaining.pop(0) if remaining else 200
+        if isinstance(outcome, Exception):
+            raise outcome
+        if isinstance(outcome, _FakeHttpResponse):
+            return outcome
+        return _FakeHttpResponse(outcome)
+
+    monkeypatch.setattr("lib.clients.floppy.requests.get", fake_get)
+    client = object.__new__(FloppyClient)
+    client.base_url = base_url
+    client.token = token
+    return client, calls
+
+
+def test_test_connection_succeeds_without_optional_permissions(monkeypatch):
+    client, calls = _http_client(monkeypatch, (200, 200, 200))
+
     assert client.test_connection() == (True, "")
+    urls = [call["url"] for call in calls]
+    assert urls == [
+        "http://floppy.local/api/v1/info/",
+        "http://floppy.local/api/v1/media/movie/",
+        "http://floppy.local/api/v1/playback/progress/",
+    ]
+    assert not any("lists" in url or "sync" in url for url in urls)
+    assert "Authorization" not in calls[0]["headers"]
+    assert calls[1]["headers"]["Authorization"] == "Bearer secret-token"
+    assert calls[1]["params"] == {"limit": 1}
+    assert calls[2]["params"] == {"limit": 1}
+
+
+def test_test_connection_reports_unreachable_server(monkeypatch):
+    client, calls = _http_client(monkeypatch, (requests.ConnectionError("down"),))
+
+    ok, detail = client.test_connection()
+
+    assert (ok, detail) == (False, "server-unreachable")
+    assert len(calls) == 1
+    assert calls[0]["url"].endswith("/api/v1/info/")
+    assert "Authorization" not in calls[0]["headers"]
+    assert "secret-token" not in detail
+
+
+def test_connection_rejects_html_instead_of_floppy_json(monkeypatch):
+    class LoginPage(_FakeHttpResponse):
+        def json(self):
+            raise ValueError("not JSON")
+
+    client, calls = _http_client(monkeypatch, (LoginPage(200),))
+    assert client.test_connection() == (False, "server-error")
+    assert len(calls) == 1
+    assert "Authorization" not in calls[0]["headers"]
+
+
+def test_test_connection_reports_public_server_error(monkeypatch):
+    client, calls = _http_client(monkeypatch, (500,))
+
+    assert client.test_connection() == (False, "server-error")
+    assert len(calls) == 1
+
+
+def test_test_connection_reports_invalid_token_on_401(monkeypatch):
+    client, _calls = _http_client(monkeypatch, (200, 401))
+
+    ok, detail = client.test_connection()
+
+    assert (ok, detail) == (False, "invalid-token")
+    assert "secret-token" not in detail
+
+
+def test_test_connection_reports_ambiguous_token_or_scope_on_first_403(monkeypatch):
+    client, _calls = _http_client(monkeypatch, (200, 403))
+
+    assert client.test_connection() == (False, "invalid-token-or-missing-scope")
+
+
+def test_test_connection_reports_missing_scope_after_token_proven(monkeypatch):
+    client, _calls = _http_client(monkeypatch, (200, 200, 403))
+
+    assert client.test_connection() == (False, "missing-scope:progress:read")
+
+
+def test_test_connection_reports_server_error_on_required_check(monkeypatch):
+    client, _calls = _http_client(monkeypatch, (200, 200, 500))
+
+    assert client.test_connection() == (False, "server-error")
+
+
+def test_test_connection_reports_missing_or_invalid_configuration_without_requests(monkeypatch):
+    client, calls = _http_client(monkeypatch, (), token="")
+    assert client.test_connection() == (False, "missing-configuration")
+
+    client, calls = _http_client(monkeypatch, (), base_url="ftp://floppy.local")
+    assert client.test_connection() == (False, "invalid-base-url")
+    assert calls == []
+
+
+def test_get_behavior_is_unchanged_for_protected_failures(monkeypatch):
+    client, _calls = _http_client(
+        monkeypatch,
+        (_FakeHttpResponse(403), _FakeHttpResponse(200, {"results": [1]}), requests.Timeout()),
+    )
+
+    assert client.get("media/movie") is None
+    assert client.get("media/movie") == {"results": [1]}
+    assert client.get("media/movie") is None
+
+
+def test_floppy_root_menu_uses_floppy_label():
+    from lib.utils.general.items_menus import root_menu_items
+
+    item = next(entry for entry in root_menu_items if entry["action"] == "floppy_menu")
+
+    assert item["name"] == 91097
+
+
+@pytest.mark.parametrize(
+    "detail,expected",
+    (
+        ("invalid-token", "text-91173"),
+        ("invalid-token-or-missing-scope", "text-91174"),
+        ("missing-scope:progress:read", "text-91175-progress:read"),
+    ),
+)
+def test_floppy_test_dialog_shows_localized_detail(monkeypatch, detail, expected):
+    from lib import navigation
+
+    shown = {}
+
+    class _Dialog:
+        def ok(self, heading, message):
+            shown.update(heading=heading, message=message)
+
+    class _StubClient:
+        def test_connection(self):
+            return False, detail
+
+    monkeypatch.setattr("lib.clients.floppy.FloppyClient", lambda: _StubClient())
+    monkeypatch.setattr("xbmcgui.Dialog", _Dialog)
+    monkeypatch.setattr(
+        navigation,
+        "translation",
+        lambda string_id: f"text-{string_id}-%s" if string_id == 91175 else f"text-{string_id}",
+    )
+
+    navigation.floppy_test({})
+
+    assert shown == {"heading": "text-91093", "message": expected}
+
+
+def _po_entry(catalogue, string_id):
+    text = Path(catalogue).read_text(encoding="utf-8")
+    marker = f'msgctxt "#{string_id}"\n'
+    assert marker in text
+    block = text.split(marker, 1)[1].split("\n\n", 1)[0]
+    msgid, msgstr = block.splitlines()[:2]
+    return (
+        msgid.removeprefix('msgid "').removesuffix('"'),
+        msgstr.removeprefix('msgstr "').removesuffix('"'),
+    )
+
+
+def test_floppy_connection_strings_exist_in_english_and_spanish():
+    root = Path(__file__).resolve().parents[2] / "resources" / "language"
+    english = root / "resource.language.en_gb" / "strings.po"
+    spanish = root / "resource.language.es_es" / "strings.po"
+
+    for string_id in range(91169, 91176):
+        en_msgid, en_msgstr = _po_entry(english, string_id)
+        es_msgid, es_msgstr = _po_entry(spanish, string_id)
+        assert en_msgid == en_msgstr and en_msgid
+        assert es_msgid == en_msgid
+        assert es_msgstr and es_msgstr != en_msgid
+    assert "%s" in _po_entry(english, 91175)[0]
+    assert "%s" in _po_entry(spanish, 91175)[1]
+
+    en_help = _po_entry(english, 91094)[0]
+    es_help = _po_entry(spanish, 91094)[1]
+    for help_text in (en_help, es_help):
+        assert "watchlist:read" in help_text
+        assert "progress:read" in help_text
 
 
 def test_get_list_items_normalizes_nested_episode_item():
