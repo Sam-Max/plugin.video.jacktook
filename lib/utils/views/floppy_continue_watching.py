@@ -7,7 +7,7 @@ resolve IMDb/TVDB ids and start playback at the reported position.
 
 from xbmcplugin import setContent
 
-from lib.clients.floppy import FloppyClient, complete_ids, is_floppy_enabled
+from lib.clients.floppy import FloppyClient, FloppyPage, complete_ids, is_floppy_enabled
 from lib.utils.general.utils import (
     format_season_episode,
     set_media_infoTag,
@@ -23,6 +23,7 @@ from lib.utils.kodi.utils import (
     notification,
     translation,
 )
+from lib.utils.views.floppy_paging import next_folder
 
 EMPTY_NOTIFICATION = 91098
 
@@ -50,8 +51,9 @@ def show_floppy_continue_watching(params=None):
     set_pluging_category("Floppy Continue Watching")
     setContent(get_addon_handle(), "videos")
 
+    page = FloppyPage((params or {}).get("offset", 0))
     directory_items = []
-    for item in FloppyClient().get_progress():
+    for item in FloppyClient().get_progress(page=page):
         label = item["title"]
         if item["mode"] == "tv":
             episode_label = format_season_episode(item["season"], item["episode"])
@@ -81,6 +83,8 @@ def show_floppy_continue_watching(params=None):
             }
         directory_items.append((build_url(**url_kwargs), list_item, False))
 
+    if page.next_offset is not None:
+        directory_items.append(next_folder("floppy_continue_watching", offset=page.next_offset))
     add_directory_items_batch(directory_items)
     end_of_directory(cache=False)
     apply_section_view("view.history", content_type="videos")

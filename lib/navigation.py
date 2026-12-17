@@ -1752,7 +1752,7 @@ def floppy_menu(params):
 def floppy_continue_watching(params):
     from lib.utils.views.floppy_continue_watching import show_floppy_continue_watching
 
-    show_floppy_continue_watching()
+    show_floppy_continue_watching(params)
 
 
 def floppy_library(params):

@@ -9,6 +9,7 @@ from xbmcplugin import setContent
 
 from lib.clients.floppy import (
     FloppyClient,
+    FloppyPage,
     complete_ids,
     is_floppy_enabled,
     media_details,
@@ -24,6 +25,7 @@ from lib.utils.kodi.utils import (
     notification,
     translation,
 )
+from lib.utils.views.floppy_paging import next_folder
 
 EMPTY_NOTIFICATION = 91098
 
@@ -54,8 +56,9 @@ def show_floppy_library(params):
     set_pluging_category(translation(91097))
     setContent(get_addon_handle(), content_type)
 
+    page = FloppyPage((params or {}).get("offset", 0))
     directory_items = []
-    for item in FloppyClient().get_media(media_type, status=status):
+    for item in FloppyClient().get_media(media_type, status=status, page=page):
         label = item["title"]
         if item.get("year"):
             label = f"{label} ({item['year']})"
@@ -83,6 +86,10 @@ def show_floppy_library(params):
             is_folder = False
         directory_items.append((url, list_item, is_folder))
 
+    if page.next_offset is not None:
+        directory_items.append(
+            next_folder("floppy_library", offset=page.next_offset, mode=mode, status=status)
+        )
     add_directory_items_batch(directory_items)
     end_of_directory(cache=False)
     apply_section_view(view_key, content_type=content_type)

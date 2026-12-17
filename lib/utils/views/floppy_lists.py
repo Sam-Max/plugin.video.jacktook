@@ -9,6 +9,7 @@ from xbmcplugin import setContent
 
 from lib.clients.floppy import (
     FloppyClient,
+    FloppyPage,
     complete_ids,
     is_floppy_enabled,
     media_details,
@@ -28,6 +29,7 @@ from lib.utils.kodi.utils import (
     notification,
     translation,
 )
+from lib.utils.views.floppy_paging import next_folder
 
 EMPTY_NOTIFICATION = 91098
 
@@ -48,8 +50,9 @@ def show_floppy_lists(params=None):
     set_pluging_category(translation(90297))
     setContent(get_addon_handle(), "files")
 
+    page = FloppyPage((params or {}).get("offset", 0))
     directory_items = []
-    for entry in FloppyClient().get_lists():
+    for entry in FloppyClient().get_lists(page=page):
         list_item = make_list_item(label=_list_label(entry))
         directory_items.append(
             (
@@ -59,6 +62,8 @@ def show_floppy_lists(params=None):
             )
         )
 
+    if page.next_offset is not None:
+        directory_items.append(next_folder("floppy_lists", offset=page.next_offset))
     add_directory_items_batch(directory_items)
     end_of_directory(cache=False)
     apply_section_view("view.main")
@@ -77,8 +82,9 @@ def show_floppy_list_items(params):
     set_pluging_category(translation(90297))
     setContent(get_addon_handle(), "videos")
 
+    page = FloppyPage((params or {}).get("offset", 0))
     directory_items = []
-    for item in FloppyClient().get_list_items(list_id):
+    for item in FloppyClient().get_list_items(list_id, page=page):
         mode = item["mode"]
         label = item["title"]
         if mode == "tv" and item.get("media_type") == "episode":
@@ -118,6 +124,10 @@ def show_floppy_list_items(params):
             is_folder = False
         directory_items.append((url, list_item, is_folder))
 
+    if page.next_offset is not None:
+        directory_items.append(
+            next_folder("floppy_list_items", offset=page.next_offset, list_id=list_id)
+        )
     add_directory_items_batch(directory_items)
     end_of_directory(cache=False)
     apply_section_view("view.library", content_type="videos")

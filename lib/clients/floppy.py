@@ -432,6 +432,17 @@ def is_floppy_scrobbling_enabled():
     )
 
 
+class FloppyPage:
+    """One directory request, advanced using raw rows before local filtering."""
+
+    def __init__(self, offset=0):
+        try:
+            self.offset = max(0, int(offset))
+        except (ValueError, TypeError):
+            self.offset = 0
+        self.next_offset = None
+
+
 class FloppyClient:
     def __init__(self):
         self.base_url = get_setting("floppy_base_url", "")
@@ -476,26 +487,29 @@ class FloppyClient:
             kodilog(f"[FLOPPY] GET {path} returned invalid JSON")
             return None
 
-    def get_pages(self, path, params=None):
-        """Collect ``results`` across pages, following the reported paging."""
+    def _read_page(self, path, params, page):
+        query = dict(params or {}, limit=PAGE_SIZE, offset=page.offset)
+        data = self.get(path, query)
+        page.next_offset = None
+        if not isinstance(data, dict) or not isinstance(data.get("results"), list):
+            return []
+        rows = data["results"]
+        pagination = data.get("pagination")
+        if rows and isinstance(pagination, dict) and pagination.get("next"):
+            page.next_offset = page.offset + len(rows)
+        return rows
+
+    def get_pages(self, path, params=None, page=None):
+        """Directory callers supply a page; keep bounded bulk reads for other callers."""
+        if page is not None:
+            return self._read_page(path, params, page)
         collected = []
-        offset = 0
+        page = FloppyPage()
         for _ in range(MAX_PAGES):
-            page_params = dict(params or {})
-            page_params.update({"limit": PAGE_SIZE, "offset": offset})
-            data = self.get(path, page_params)
-            if not isinstance(data, dict):
+            collected.extend(self._read_page(path, params, page))
+            if page.next_offset is None:
                 break
-            results = data.get("results")
-            if not isinstance(results, list):
-                break
-            collected.extend(results)
-            pagination = data.get("pagination")
-            if not isinstance(pagination, dict) or not pagination.get("next"):
-                break
-            if not results:
-                break
-            offset += len(results)
+            page = FloppyPage(page.next_offset)
         return collected
 
     def _connection_status(self, path, params=None, authenticated=True):
@@ -572,35 +586,35 @@ class FloppyClient:
             return False, "server-error"
         return True, ""
 
-    def get_progress(self):
+    def get_progress(self, page=None):
         """Return normalized in-progress movies and episodes."""
-        entries = self.get_pages("playback/progress")
+        entries = self.get_pages("playback/progress", page=page)
         items = (normalize_progress_entry(entry) for entry in entries)
         resolved = (
             _apply_tmdb_resolution(item) for item in items if item and not item["completed"]
         )
         return [item for item in resolved if item]
 
-    def get_media(self, media_type, status=None):
+    def get_media(self, media_type, status=None, page=None):
         """Return normalized tracked movies or TV shows."""
         params = {"status": status} if status is not None else None
-        entries = self.get_pages(f"media/{media_type}", params)
+        entries = self.get_pages(f"media/{media_type}", params, page=page)
         items = (
             _apply_tmdb_resolution(normalize_media_entry(entry, media_type)) for entry in entries
         )
         return [item for item in items if item]
 
-    def get_lists(self):
+    def get_lists(self, page=None):
         """Return the server's user lists."""
         return [
             entry
-            for entry in self.get_pages("lists")
+            for entry in self.get_pages("lists", page=page)
             if isinstance(entry, dict) and entry.get("id") is not None
         ]
 
-    def get_list_items(self, list_id):
+    def get_list_items(self, list_id, page=None):
         """Return normalized movies, shows and episodes in one list."""
-        entries = self.get_pages(f"lists/{int(list_id)}/items")
+        entries = self.get_pages(f"lists/{int(list_id)}/items", page=page)
         items = []
         for entry in entries:
             item = entry.get("item") if isinstance(entry.get("item"), dict) else entry

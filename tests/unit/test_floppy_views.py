@@ -28,18 +28,18 @@ class _FakeClient:
     def __init__(self, items):
         self.items = items
 
-    def get_media(self, media_type, status=None):
+    def get_media(self, media_type, status=None, page=None):
         if isinstance(self.items, dict):
             return self.items.get(media_type, [])
         return self.items
 
-    def get_progress(self):
+    def get_progress(self, page=None):
         return self.items
 
-    def get_list_items(self, list_id):
+    def get_list_items(self, list_id, page=None):
         return self.items
 
-    def get_lists(self):
+    def get_lists(self, page=None):
         return []
 
 
@@ -178,3 +178,70 @@ def test_watchlist_urls_send_complete_ids(captured):
 
     assert _url_ids(items[0][0]) == {"tmdb_id": "603", "imdb_id": "tt0133093"}
     assert _url_ids(items[1][0])["tvdb_id"] == "121361"
+
+
+@pytest.mark.parametrize(
+    ("view", "action", "params", "path"),
+    [
+        (floppy_library, "floppy_library", {"mode": "tv", "status": "0"}, "media/tv"),
+        (floppy_lists, "floppy_lists", {}, "lists"),
+        (floppy_lists, "floppy_list_items", {"list_id": "7"}, "lists/7/items"),
+        (floppy_continue_watching, "floppy_continue_watching", {}, "playback/progress"),
+    ],
+)
+def test_floppy_pages_only_on_navigation(monkeypatch, captured, view, action, params, path):
+    from lib import navigation
+    from lib.clients.floppy import FloppyClient
+
+    calls = []
+    client = FloppyClient()
+    items, _ = captured(view, client)
+    notices = []
+    monkeypatch.setattr(view, "notification", lambda *a, **kw: notices.append(a))
+
+    def get(endpoint, query):
+        calls.append((endpoint, query))
+        if query["offset"] == 1000:
+            return {"results": [{}, {}], "pagination": {"next": "more"}}
+        return {"results": [], "pagination": {"next": None}}
+
+    monkeypatch.setattr(client, "get", get)
+    handler = getattr(navigation, action)
+    handler(dict(params, offset="1000"))
+    expected = {"limit": 50, "offset": 1000}
+    if action == "floppy_library":
+        expected["status"] = 0
+    assert calls == [(path, expected)]
+    assert len(items) == 1 and items[0][2] and not notices
+    url_params = {k: v[0] for k, v in _query(items[0][0]).items()}
+    assert url_params == dict(params, action=action, offset="1002")
+    items.clear()
+    handler(url_params)
+    assert calls[1:] == [(path, dict(expected, offset=1002))]
+    assert not items
+
+
+def test_watchlist_stops_requesting_exhausted_source(monkeypatch, captured):
+    from lib.clients.floppy import FloppyClient
+
+    client = FloppyClient()
+    items, _ = captured(floppy_watchlist, client)
+    calls = []
+
+    def get(path, params):
+        calls.append((path, params))
+        if path == "media/tv" and params["offset"] == 0:
+            return {"results": [_show()], "pagination": {"next": "more"}}
+        return {"results": [_movie()] if path == "media/movie" else []}
+
+    monkeypatch.setattr(client, "get", get)
+    floppy_watchlist.show_floppy_watchlist()
+    first = {"limit": 50, "offset": 0, "status": 0}
+    assert calls == [("media/movie", first), ("media/tv", first)]
+    assert len(items) == 3 and items[-1][2]
+    params = {k: v[0] for k, v in _query(items[-1][0]).items()}
+    assert params == {"action": "floppy_watchlist", "tv_offset": "1"}
+    items.clear()
+    floppy_watchlist.show_floppy_watchlist(params)
+    assert calls[2:] == [("media/tv", dict(first, offset=1))]
+    assert not items

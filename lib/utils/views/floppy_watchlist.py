@@ -9,6 +9,7 @@ from xbmcplugin import setContent
 
 from lib.clients.floppy import (
     FloppyClient,
+    FloppyPage,
     complete_ids,
     is_floppy_enabled,
     media_details,
@@ -24,6 +25,7 @@ from lib.utils.kodi.utils import (
     notification,
     translation,
 )
+from lib.utils.views.floppy_paging import next_folder
 
 EMPTY_NOTIFICATION = 91098
 WATCHLIST_STATUS = 0
@@ -70,12 +72,21 @@ def show_floppy_watchlist(params=None):
     setContent(get_addon_handle(), "videos")
 
     client = FloppyClient()
-    directory_items = [
-        _movie_item(item) for item in client.get_media("movie", status=WATCHLIST_STATUS)
-    ]
-    directory_items.extend(
-        _show_item(item) for item in client.get_media("tv", status=WATCHLIST_STATUS)
-    )
+    params = params or {}
+    first_page = "movie_offset" not in params and "tv_offset" not in params
+    directory_items = []
+    offsets = {}
+    for media_type, render in (("movie", _movie_item), ("tv", _show_item)):
+        key = f"{media_type}_offset"
+        if not first_page and key not in params:
+            continue  # This source ended on an earlier page.
+        page = FloppyPage(params.get(key, 0))
+        rows = client.get_media(media_type, status=WATCHLIST_STATUS, page=page)
+        directory_items.extend(render(item) for item in rows)
+        if page.next_offset is not None:
+            offsets[key] = page.next_offset
+    if offsets:
+        directory_items.append(next_folder("floppy_watchlist", **offsets))
 
     add_directory_items_batch(directory_items)
     end_of_directory(cache=False)
