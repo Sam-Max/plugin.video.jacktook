@@ -1870,6 +1870,7 @@ def test_startup_timing_separates_preparation_handoff_and_kodi_wait(monkeypatch,
     test_player = _monitor_player(player_module)
     test_player.url = "https://private.invalid/video?token=secret-token"
     test_player.data = {"direct_playback_handoff": internal_handoff, "title": "PRIVATE_TITLE"}
+    test_player._handle_floppy_scrobble = MagicMock()
     test_player.isPlayingVideo = MagicMock(side_effect=[False, True, False])
     test_player.play = MagicMock()
     for name in ("_handle_trakt_scrobble", "_handle_simkl_scrobble", "handle_subtitles"):
@@ -1890,6 +1891,7 @@ def test_startup_timing_separates_preparation_handoff_and_kodi_wait(monkeypatch,
         "volume_check",
         "trakt",
         "simkl_queue",
+        "floppy_queue",
         "subtitles",
         "handoff_begin",
         "kodi_handoff",
@@ -1908,6 +1910,7 @@ def test_startup_timing_separates_preparation_handoff_and_kodi_wait(monkeypatch,
         secret in "\n".join(lines)
         for secret in ("private.invalid", "secret-token", "PRIVATE_TITLE")
     )
+    test_player._handle_floppy_scrobble.assert_called_once_with()
     assert test_player.play.call_count == int(internal_handoff)
     assert set_resolved.call_count == int(not internal_handoff)
 

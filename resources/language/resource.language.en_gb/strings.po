@@ -5045,6 +5045,66 @@ msgctxt "#91083"
 msgid "This backup was created by an unsupported Jacktook version and was not restored."
 msgstr "This backup was created by an unsupported Jacktook version and was not restored."
 
+msgctxt "#91084"
+msgid "Floppy Configuration"
+msgstr "Floppy Configuration"
+
+msgctxt "#91085"
+msgid "Enable Floppy"
+msgstr "Enable Floppy"
+
+msgctxt "#91086"
+msgid "Enable Floppy integration."
+msgstr "Enable Floppy integration."
+
+msgctxt "#91087"
+msgid "Floppy Server URL"
+msgstr "Floppy Server URL"
+
+msgctxt "#91088"
+msgid "Base URL of your Floppy server, for example http://192.168.1.10:8010"
+msgstr "Base URL of your Floppy server, for example http://192.168.1.10:8010"
+
+msgctxt "#91089"
+msgid "Floppy API Token"
+msgstr "Floppy API Token"
+
+msgctxt "#91090"
+msgid "Create an integration token in Floppy under Settings > Access & Tokens."
+msgstr "Create an integration token in Floppy under Settings > Access & Tokens."
+
+msgctxt "#91091"
+msgid "Enable Floppy Scrobbling"
+msgstr "Enable Floppy Scrobbling"
+
+msgctxt "#91092"
+msgid "Send movie and TV episode playback start, pause, resume, and stop events to Floppy."
+msgstr "Send movie and TV episode playback start, pause, resume, and stop events to Floppy."
+
+msgctxt "#91093"
+msgid "Test Floppy connection"
+msgstr "Test Floppy connection"
+
+msgctxt "#91094"
+msgid "Check the configured Floppy URL and token against the server: first the public server info endpoint, then the required watchlist:read and progress:read permissions. Optional lists:read and sync:read permissions are not required."
+msgstr "Check the configured Floppy URL and token against the server: first the public server info endpoint, then the required watchlist:read and progress:read permissions. Optional lists:read and sync:read permissions are not required."
+
+msgctxt "#91095"
+msgid "Floppy connection successful."
+msgstr "Floppy connection successful."
+
+msgctxt "#91096"
+msgid "Floppy connection failed"
+msgstr "Floppy connection failed"
+
+msgctxt "#91097"
+msgid "Floppy"
+msgstr "Floppy"
+
+msgctxt "#91098"
+msgid "No Floppy items found."
+msgstr "No Floppy items found."
+
 msgctxt "#91100"
 msgid "TorrServer"
 msgstr "TorrServer"
@@ -5320,3 +5380,31 @@ msgstr "Remove this torrent from TorrServer?"
 msgctxt "#91168"
 msgid "Remove torrent"
 msgstr "Remove torrent"
+
+msgctxt "#91169"
+msgid "Floppy connection failed: missing configuration. Set the server URL and API token in the Floppy settings."
+msgstr "Floppy connection failed: missing configuration. Set the server URL and API token in the Floppy settings."
+
+msgctxt "#91170"
+msgid "Floppy connection failed: invalid server URL. Check the Floppy server URL in the settings."
+msgstr "Floppy connection failed: invalid server URL. Check the Floppy server URL in the settings."
+
+msgctxt "#91171"
+msgid "Floppy server unreachable. Check the server URL and that the Floppy server is running."
+msgstr "Floppy server unreachable. Check the server URL and that the Floppy server is running."
+
+msgctxt "#91172"
+msgid "Floppy server error. Try again later; if it persists, check the Floppy server logs."
+msgstr "Floppy server error. Try again later; if it persists, check the Floppy server logs."
+
+msgctxt "#91173"
+msgid "Floppy token invalid or expired. Create a new token in Floppy under Settings > Access & Tokens."
+msgstr "Floppy token invalid or expired. Create a new token in Floppy under Settings > Access & Tokens."
+
+msgctxt "#91174"
+msgid "Floppy rejected the token: it may be invalid or expired, or it may be missing the required watchlist:read or progress:read permission."
+msgstr "Floppy rejected the token: it may be invalid or expired, or it may be missing the required watchlist:read or progress:read permission."
+
+msgctxt "#91175"
+msgid "The Floppy token is missing the required %s permission."
+msgstr "The Floppy token is missing the required %s permission."

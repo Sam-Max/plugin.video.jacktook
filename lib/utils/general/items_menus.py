@@ -1,6 +1,11 @@
 from lib.api.nuvio import is_nuvio_progress_sync_enabled
+from lib.clients.floppy import is_floppy_enabled
 from lib.utils.kodi.utils import get_setting, translation
 from lib.utils.views.continue_watching import has_continue_watching_items
+from lib.utils.views.floppy_continue_watching import has_floppy_continue_watching_items
+from lib.utils.views.floppy_library import has_floppy_library_items
+from lib.utils.views.floppy_lists import has_floppy_lists
+from lib.utils.views.floppy_watchlist import has_floppy_watchlist_items
 from lib.utils.views.nuvio_collections import has_nuvio_collections
 from lib.utils.views.nuvio_continue_watching import has_nuvio_continue_watching_items
 from lib.utils.views.nuvio_history import has_nuvio_history_items
@@ -547,6 +552,12 @@ root_menu_items = [
         "action": "nuvio_menu",
         "condition": is_nuvio_progress_sync_enabled,
     },
+    {
+        "name": 91097,
+        "icon": "library.png",
+        "action": "floppy_menu",
+        "condition": is_floppy_enabled,
+    },
     {"name": 90007, "icon": "tv.png", "action": "tv_shows_items"},
     {"name": 90008, "icon": "movies.png", "action": "movies_items"},
     {"name": 90009, "icon": "anime.png", "action": "anime_menu"},
@@ -606,6 +617,41 @@ nuvio_menu_items = [
         "icon": "movies.png",
         "action": "nuvio_collections",
         "condition": has_nuvio_collections,
+    },
+]
+
+floppy_menu_items = [
+    {
+        "name": 90200,
+        "icon": "continue_watching.png",
+        "action": "floppy_continue_watching",
+        "condition": has_floppy_continue_watching_items,
+    },
+    {
+        "name": 90035,
+        "icon": "library.png",
+        "action": "floppy_watchlist",
+        "condition": has_floppy_watchlist_items,
+    },
+    {
+        "name": 90203,
+        "icon": "movies.png",
+        "action": "floppy_library",
+        "params": {"mode": "movies"},
+        "condition": has_floppy_library_items,
+    },
+    {
+        "name": 90202,
+        "icon": "tv.png",
+        "action": "floppy_library",
+        "params": {"mode": "tv"},
+        "condition": has_floppy_library_items,
+    },
+    {
+        "name": 90297,
+        "icon": "library.png",
+        "action": "floppy_lists",
+        "condition": has_floppy_lists,
     },
 ]
 

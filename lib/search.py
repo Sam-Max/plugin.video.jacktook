@@ -624,6 +624,7 @@ def _handle_super_quick_play(params: dict) -> bool:
                 "trakt_playback_id",
                 "trakt_resume_progress",
                 "nuvio_resume_percent",
+                "resume_percent",
             ):
                 if key in params:
                     data[key] = params[key]
@@ -784,6 +785,7 @@ def run_search_entry(params: dict):
             "trakt_playback_id",
             "trakt_resume_progress",
             "nuvio_resume_percent",
+            "resume_percent",
         )
         if key in params
     }

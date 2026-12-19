@@ -194,6 +194,19 @@ def _is_nuvio_action(action):
     )
 
 
+def _is_floppy_action(action):
+    return action in (
+        "floppy_menu",
+        "floppy_continue_watching",
+        "floppy_library",
+        "floppy_watchlist",
+        "floppy_lists",
+        "floppy_list_items",
+        "floppy_resume",
+        "floppy_test",
+    )
+
+
 def _is_debrid_action(action):
     return action in _DEBRID_ACTIONS
 
@@ -664,6 +677,31 @@ def _run_torrent_file_action(action, handler, params):
             end_of_directory(cache=False)
 
 
+def _route_floppy(action, params):
+    from lib.navigation import (
+        floppy_continue_watching,
+        floppy_library,
+        floppy_list_items,
+        floppy_lists,
+        floppy_menu,
+        floppy_resume,
+        floppy_test,
+        floppy_watchlist,
+    )
+
+    actions = {
+        "floppy_menu": floppy_menu,
+        "floppy_continue_watching": floppy_continue_watching,
+        "floppy_library": floppy_library,
+        "floppy_watchlist": floppy_watchlist,
+        "floppy_lists": floppy_lists,
+        "floppy_list_items": floppy_list_items,
+        "floppy_resume": floppy_resume,
+        "floppy_test": floppy_test,
+    }
+    actions[action](params)
+
+
 def _route_torrserver(action, params):
     if action in PLAYBACK_ACTIONS:
         from lib.torrent_playback.playback import resolve_torrent
@@ -1043,6 +1081,7 @@ ROUTE_GROUPS = (
     (_is_trakt_action, _route_trakt),
     (_is_simkl_action, _route_simkl),
     (_is_nuvio_action, _route_nuvio),
+    (_is_floppy_action, _route_floppy),
     (_is_debrid_action, _route_debrid),
     (_is_telegram_action, _route_telegram),
     (_is_torrserver_action, _route_torrserver),
