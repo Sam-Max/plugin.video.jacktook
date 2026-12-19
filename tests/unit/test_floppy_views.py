@@ -16,12 +16,13 @@ class _FakeListItem:
     def __init__(self, label=None):
         self.label = label
         self.properties = {}
+        self.video_tag = MagicMock()
 
     def setProperty(self, key, value):
         self.properties[key] = value
 
     def getVideoInfoTag(self):
-        return MagicMock()
+        return self.video_tag
 
 
 class _FakeClient:
@@ -166,6 +167,28 @@ def test_list_items_urls_send_complete_ids(captured):
         "imdb_id": "tt0944947",
         "tvdb_id": "121361",
     }
+
+
+@pytest.mark.parametrize("view", [floppy_lists, floppy_continue_watching])
+def test_playable_episode_has_kodi_episode_metadata(captured, view, monkeypatch):
+    from lib.utils.general.utils import set_media_infoTag
+
+    items, _ = captured(view, _FakeClient([_episode()]))
+    monkeypatch.setattr(view, "set_media_infoTag", set_media_infoTag)
+    monkeypatch.setattr(_FakeListItem, "setArt", MagicMock(), raising=False)
+    if view is floppy_lists:
+        view.show_floppy_list_items({"list_id": "7"})
+    else:
+        view.show_floppy_continue_watching()
+
+    ((url, item, folder),) = items
+    assert not folder and item.properties["IsPlayable"] == "true"
+    assert _query(url)["action"] == ["floppy_resume"]
+    tag = item.getVideoInfoTag()
+    tag.setMediaType.assert_called_with("episode")
+    tag.setSeason.assert_called_with(1)
+    tag.setEpisode.assert_called_with(2)
+    tag.setTvShowTitle.assert_called_with("Game of Thrones")
 
 
 def test_watchlist_urls_send_complete_ids(captured):

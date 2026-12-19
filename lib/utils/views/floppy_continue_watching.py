@@ -60,7 +60,12 @@ def show_floppy_continue_watching(params=None):
             label = f"{label} {episode_label}" if label else episode_label
 
         list_item = make_list_item(label=label)
-        set_media_infoTag(list_item, data=_details(item, label), mode=item["mode"])
+        details = _details(item, label)
+        tag_mode = item["mode"]
+        if item.get("media_type") == "episode":
+            tag_mode = "episode"
+            details.update(title=item["title"], season=item["season"], episode=item["episode"])
+        set_media_infoTag(list_item, data=details, mode=tag_mode)
         info_tag = list_item.getVideoInfoTag()
         info_tag.setTitle(label)
         info_tag.setResumePoint(item["percent"] / 100, 1)

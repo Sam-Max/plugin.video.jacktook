@@ -87,14 +87,20 @@ def show_floppy_list_items(params):
     for item in FloppyClient().get_list_items(list_id, page=page):
         mode = item["mode"]
         label = item["title"]
+        details = media_details(item)
+        tag_mode = mode
         if mode == "tv" and item.get("media_type") == "episode":
+            tag_mode = "episode"
+            details.update(season=item["season"], episode=item["episode"])
             episode_label = format_season_episode(item.get("season"), item.get("episode"))
             label = f"{label} {episode_label}".strip()
         elif item.get("year"):
             label = f"{label} ({item['year']})"
 
         list_item = make_list_item(label=label)
-        set_media_infoTag(list_item, data=media_details(item), mode=mode)
+        set_media_infoTag(list_item, data=details, mode=tag_mode)
+        if tag_mode == "episode":
+            list_item.getVideoInfoTag().setTitle(label)
 
         if mode == "tv" and item.get("media_type") == "tv":
             url = build_url(
