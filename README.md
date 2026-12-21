@@ -68,7 +68,7 @@
 - **Subtitle Uploader**: Upload your own subtitles from local device or local web server.
 - **TMDB Helper Integration**: Full compatibility with TMDB Helper via custom players.
 - **Backup & Restore**: Easily backup and restore your entire configuration, including Stremio addons and Debrid tokens.
-- **IntroDB**: Automatic intro and ending detection (v3) with skip support during playback.
+- **IntroDB / IntroHater**: Automatic intro, recap and ending detection with skip support during playback. Select **TheIntroDB** (default), **IntroHater**, or **Automatic** to fill missing segments in TheIntroDB from IntroHater. IntroHater data is licensed under the Open Database License (ODbL).
 - **WebDav**: Integration with WebDav for remote file management and streaming.
 - **Youtube Trailer**: Instant access to trailers from YouTube.
 ---

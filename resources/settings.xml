@@ -1467,6 +1467,22 @@
                     <default>false</default>
                     <control type="toggle" />
                 </setting>
+                <setting id="skip_intro_provider" type="string" label="91169" help="91170">
+                    <default>theintrodb</default>
+                    <constraints>
+                        <options>
+                            <option label="91171">theintrodb</option>
+                            <option label="91172">introhater</option>
+                            <option label="91173">automatic</option>
+                        </options>
+                    </constraints>
+                    <control type="spinner" format="string" />
+                    <dependencies>
+                        <dependency type="visible">
+                            <condition operator="is" setting="skip_intro_enabled">true</condition>
+                        </dependency>
+                    </dependencies>
+                </setting>
                 <setting id="skip_intro_auto" type="boolean" label="90167" help="90168">
                     <default>false</default>
                     <control type="toggle" />
