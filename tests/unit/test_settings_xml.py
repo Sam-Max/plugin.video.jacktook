@@ -402,6 +402,65 @@ def test_torrserver_remove_after_playback_is_enabled_by_default():
     assert _english_label("91168") == "Remove torrent"
 
 
+def test_skip_intro_provider_defaults_to_theintrodb_with_three_choices():
+    tree = ET.parse(SETTINGS_XML)
+    setting = tree.find(".//group[@id='skip_intro']/setting[@id='skip_intro_provider']")
+
+    assert setting is not None
+    assert setting.get("type") == "string"
+    assert setting.get("label") == "91169"
+    assert setting.get("help") == "91170"
+    assert setting.findtext("default") == "theintrodb"
+    assert {
+        option.text: option.get("label") for option in setting.findall("constraints/options/option")
+    } == {
+        "theintrodb": "91171",
+        "introhater": "91172",
+        "automatic": "91173",
+    }
+    assert setting.find("control[@type='spinner'][@format='string']") is not None
+    condition = setting.find("dependencies/dependency[@type='visible']/condition")
+    assert condition.get("setting") == "skip_intro_enabled"
+    assert condition.get("operator") == "is"
+    assert condition.text == "true"
+    assert _english_label("91169") == "Skip intro provider"
+    assert _english_label("91171") == "TheIntroDB"
+    assert _english_label("91172") == "IntroHater"
+    assert _english_label("91173") == "Automatic"
+    assert "IntroHater" in _english_label("91170")
+    assert "Open Database License (ODbL)" in _english_label("91170")
+    assert "selected skip provider" in _english_label("90166")
+    assert "IntroDB" not in _english_label("90166")
+
+
+def test_get_setting_reads_skip_intro_provider_spinner_values(monkeypatch):
+    from types import SimpleNamespace
+
+    from lib.utils.kodi import utils
+
+    for provider in ("theintrodb", "introhater", "automatic"):
+        monkeypatch.setattr(
+            utils,
+            "_load_settings_snapshot",
+            lambda provider=provider: {"skip_intro_provider": provider},
+        )
+        assert utils.get_setting("skip_intro_provider", "theintrodb") == provider
+
+    monkeypatch.setattr(utils, "_load_settings_snapshot", lambda: {})
+    monkeypatch.setattr(utils, "ADDON", SimpleNamespace(getSetting=lambda _key: ""))
+    assert utils.get_setting("skip_intro_provider", "theintrodb") == "theintrodb"
+
+
+def test_skip_intro_provider_strings_are_localized_in_every_catalogue():
+    language_root = ENGLISH_STRINGS.parent.parent
+
+    for catalogue in language_root.glob("*/strings.po"):
+        content = catalogue.read_text(encoding="utf-8")
+        for string_id in range(91169, 91174):
+            assert content.count(f'msgctxt "#{string_id}"') == 1, catalogue
+        assert "ODbL" in content, catalogue
+
+
 def test_language_folders_use_kodi_resource_names():
     # Kodi 23 dropped the fallback to folders named after the language ("English").
     language_root = SETTINGS_XML.parent / "language"

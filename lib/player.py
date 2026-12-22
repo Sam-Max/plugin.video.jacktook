@@ -76,6 +76,14 @@ PLAYNEXT_ACTION_PROPERTY = "jacktook_next_dialog_action"
 total_time_errors = ("0.0", "", 0.0, None)
 video_fullscreen_check = "Window.IsActive(fullscreenvideo)"
 SKIP_SEGMENT_LABEL_IDS = {"intro": 90160, "recap": 90161, "outro": 90169}
+SKIP_INTRO_PROVIDER_THEINTRODB = "theintrodb"
+SKIP_INTRO_PROVIDER_INTROHATER = "introhater"
+SKIP_INTRO_PROVIDER_AUTOMATIC = "automatic"
+SKIP_INTRO_PROVIDERS = (
+    SKIP_INTRO_PROVIDER_THEINTRODB,
+    SKIP_INTRO_PROVIDER_INTROHATER,
+    SKIP_INTRO_PROVIDER_AUTOMATIC,
+)
 # Only a closed busy dialog after this wait counts as a failed plugin:// start.
 PLUGIN_START_FAILURE_TIMEOUT_MS = 15000
 PLUGIN_START_POLL_INTERVAL_MS = 100
@@ -800,7 +808,7 @@ class JacktookPLayer(xbmc.Player):
 
     def _skip_segment_types(self):
         segment_types = ["recap", "intro"]
-        if self.skip_credits_enabled:
+        if getattr(self, "skip_credits_enabled", False):
             segment_types.append("outro")
         return segment_types
 
@@ -1492,6 +1500,9 @@ class JacktookPLayer(xbmc.Player):
 
         # Skip intro state
         self.skip_intro_enabled = get_setting("skip_intro_enabled")
+        self.skip_intro_provider = get_setting(
+            "skip_intro_provider", SKIP_INTRO_PROVIDER_THEINTRODB
+        )
         self.skip_intro_auto = get_setting("skip_intro_auto")
         self.skip_credits_enabled = get_setting("skip_credits_enabled")
         self.skip_intro_segments = None
@@ -1507,8 +1518,80 @@ class JacktookPLayer(xbmc.Player):
         self.stinger_keywords = []
         self.has_stinger = False
 
+    def _resolved_skip_intro_provider(self):
+        provider = getattr(self, "skip_intro_provider", None)
+        if provider is None:
+            provider = get_setting("skip_intro_provider", SKIP_INTRO_PROVIDER_THEINTRODB)
+        provider = str(provider or "").strip().lower()
+        if provider in SKIP_INTRO_PROVIDERS:
+            return provider
+        return SKIP_INTRO_PROVIDER_THEINTRODB
+
+    def _fetch_introdb_provider_segments(self, ids, season, episode):
+        try:
+            from lib.clients.introdb import get_segments
+
+            return get_segments(ids, season, episode)
+        except Exception as e:
+            kodilog(f"Skip intro: IntroDB provider failed: {e}", level=xbmc.LOGWARNING)
+            return None
+
+    def _fetch_introhater_provider_segments(self, ids, season, episode):
+        try:
+            from lib.clients.introhater import get_segments, get_valid_imdb_id
+
+            if get_valid_imdb_id(ids) is None:
+                kodilog("Skip intro: IntroHater requires a valid IMDb id", level=xbmc.LOGINFO)
+                return None
+            return get_segments(ids, season, episode)
+        except Exception as e:
+            kodilog(f"Skip intro: IntroHater provider failed: {e}", level=xbmc.LOGWARNING)
+            return None
+
+    def _enabled_introhater_segments(self, segments):
+        if not isinstance(segments, dict):
+            return None
+        enabled_types = set(self._skip_segment_types())
+        filtered = {
+            segment_type: segment
+            for segment_type, segment in segments.items()
+            if segment_type in enabled_types
+        }
+        return filtered or None
+
+    def _load_skip_intro_segments(self, provider, ids, season, episode):
+        if provider == SKIP_INTRO_PROVIDER_INTROHATER:
+            return self._fetch_introhater_provider_segments(ids, season, episode)
+
+        introdb_segments = self._fetch_introdb_provider_segments(ids, season, episode)
+        if provider != SKIP_INTRO_PROVIDER_AUTOMATIC:
+            return introdb_segments
+
+        enabled_types = self._skip_segment_types()
+        if isinstance(introdb_segments, dict) and all(
+            introdb_segments.get(segment_type) for segment_type in enabled_types
+        ):
+            kodilog(
+                "Skip intro: Automatic provider complete from TheIntroDB",
+                level=xbmc.LOGINFO,
+            )
+            return introdb_segments
+
+        introhater_segments = self._enabled_introhater_segments(
+            self._fetch_introhater_provider_segments(ids, season, episode)
+        )
+        from lib.anime.providers.aniskip import merge_skip_segments
+
+        merged = merge_skip_segments(introhater_segments, introdb_segments)
+        kodilog(
+            f"Skip intro: Automatic provider merged "
+            f"IntroDB={introdb_segments} IntroHater={introhater_segments}",
+            level=xbmc.LOGINFO,
+        )
+        return merged
+
     def fetch_introdb_segments(self):
-        """Fetch segment data from IntroDB in a background thread."""
+        """Fetch segment data from the configured provider in a background thread."""
         try:
             ids = self.data.get("ids", {}) or {}
             tv_data = self.data.get("tv_data", {})
@@ -1516,19 +1599,26 @@ class JacktookPLayer(xbmc.Player):
             episode = tv_data.get("episode")
 
             if not any(ids.get(key) for key in ("tmdb_id", "tvdb_id", "imdb_id")):
-                kodilog("Skip intro: Missing media IDs for IntroDB lookup", level=xbmc.LOGINFO)
+                kodilog("Skip intro: Missing media IDs for skip lookup", level=xbmc.LOGINFO)
                 return
             if not season or not episode:
                 kodilog("Skip intro: Missing season or episode", level=xbmc.LOGINFO)
                 return
 
-            from lib.clients.introdb import get_segments
-
-            self.skip_intro_segments = get_segments(ids, season, episode)
-            kodilog(f"IntroDB segments: {self.skip_intro_segments}", level=xbmc.LOGINFO)
+            provider = self._resolved_skip_intro_provider()
+            segments = None
+            try:
+                segments = self._load_skip_intro_segments(provider, ids, season, episode)
+            except Exception as e:
+                kodilog(f"Skip intro: {provider} provider failed: {e}", level=xbmc.LOGWARNING)
+            self.skip_intro_segments = segments
+            kodilog(
+                f"Skip intro ({provider}) segments: {self.skip_intro_segments}",
+                level=xbmc.LOGINFO,
+            )
             self._merge_aniskip_segments(ids, season, episode)
         except Exception as e:
-            kodilog(f"Error fetching IntroDB segments: {e}")
+            kodilog(f"Error fetching skip intro segments: {e}")
 
     def _merge_aniskip_segments(self, ids, season, episode):
         """Fetch and merge AniSkip intervals into the segments of an anime playback.

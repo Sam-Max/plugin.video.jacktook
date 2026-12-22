@@ -2337,8 +2337,8 @@ msgid "Enable Skip Intro"
 msgstr "Activează Omite Intro"
 
 msgctxt "#90166"
-msgid "Detect intros and recaps using IntroDB and offer to skip them during playback"
-msgstr "Detectează intro-urile și recapitulările folosind IntroDB și oferă opțiunea de omitere în timpul redării"
+msgid "Detect intros and recaps using the selected skip provider and offer to skip them during playback"
+msgstr "Detectează intro-urile și recapitulările folosind furnizorul selectat și oferă opțiunea de omitere în timpul redării"
 
 msgctxt "#90167"
 msgid "Auto-skip"
@@ -5318,3 +5318,23 @@ msgstr "Elimini acest torrent din TorrServer?"
 msgctxt "#91168"
 msgid "Remove torrent"
 msgstr "Elimină torrentul"
+
+msgctxt "#91169"
+msgid "Skip intro provider"
+msgstr "Furnizor de omitere intro"
+
+msgctxt "#91170"
+msgid "Choose which service supplies intro, recap and ending segments. TheIntroDB is the default. Automatic uses TheIntroDB first and fills missing enabled segment types from IntroHater. IntroHater data is licensed under the Open Database License (ODbL)."
+msgstr "Alege ce serviciu furnizează segmentele de intro, recapitulare și final. TheIntroDB este implicit. Automat folosește mai întâi TheIntroDB și completează tipurile de segment activate lipsă din IntroHater. Datele IntroHater sunt licențiate sub Open Database License (ODbL)."
+
+msgctxt "#91171"
+msgid "TheIntroDB"
+msgstr "TheIntroDB"
+
+msgctxt "#91172"
+msgid "IntroHater"
+msgstr "IntroHater"
+
+msgctxt "#91173"
+msgid "Automatic"
+msgstr "Automat"

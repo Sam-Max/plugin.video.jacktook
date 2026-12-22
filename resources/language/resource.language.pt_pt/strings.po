@@ -2204,8 +2204,8 @@ msgid "Enable Skip Intro"
 msgstr "Ativar Saltar Intro"
 
 msgctxt "#90166"
-msgid "Detect intros and recaps using IntroDB and offer to skip them during playback"
-msgstr "Detetar intros e resumos usando IntroDB e oferecer para saltar durante a reprodução"
+msgid "Detect intros and recaps using the selected skip provider and offer to skip them during playback"
+msgstr "Detetar intros e resumos usando o fornecedor selecionado e oferecer para saltar durante a reprodução"
 
 msgctxt "#90167"
 msgid "Auto-skip"
@@ -5094,3 +5094,23 @@ msgstr "Deseja remover este torrent do TorrServer?"
 msgctxt "#91168"
 msgid "Remove torrent"
 msgstr "Remover torrent"
+
+msgctxt "#91169"
+msgid "Skip intro provider"
+msgstr "Fornecedor de salto de intro"
+
+msgctxt "#91170"
+msgid "Choose which service supplies intro, recap and ending segments. TheIntroDB is the default. Automatic uses TheIntroDB first and fills missing enabled segment types from IntroHater. IntroHater data is licensed under the Open Database License (ODbL)."
+msgstr "Escolha qual serviço fornece os segmentos de intro, resumo e final. O TheIntroDB é o predefinido. Automático usa primeiro o TheIntroDB e completa os tipos de segmento ativados que faltem com o IntroHater. Os dados do IntroHater estão licenciados ao abrigo da Open Database License (ODbL)."
+
+msgctxt "#91171"
+msgid "TheIntroDB"
+msgstr "TheIntroDB"
+
+msgctxt "#91172"
+msgid "IntroHater"
+msgstr "IntroHater"
+
+msgctxt "#91173"
+msgid "Automatic"
+msgstr "Automático"
