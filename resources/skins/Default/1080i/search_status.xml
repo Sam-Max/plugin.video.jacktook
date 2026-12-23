@@ -1,11 +1,11 @@
-<window type="dialog" id="13000">
+<window type="dialog">
     <coordinates>
         <left>0</left>
         <top>0</top>
         <width>1920</width>
         <height>1080</height>
     </coordinates>
-    <defaultcontrol always="true">13004</defaultcontrol>
+    <defaultcontrol always="true">5004</defaultcontrol>
     <animation type="WindowOpen" reversible="false">
         <effect type="fade" start="0" end="100" time="300" />
     </animation>
@@ -48,7 +48,7 @@
                 <visible>!String.IsEmpty(Window.Property(info.clearlogo))</visible>
             </control>
             <!-- Title fallback (no clearlogo) -->
-            <control type="label" id="13001">
+            <control type="label" id="5001">
                 <top>50</top>
                 <width>1000</width>
                 <height>50</height>
@@ -512,7 +512,7 @@
             </control>
 
             <!-- Progress Bar -->
-            <control type="progress" id="13002">
+            <control type="progress" id="5002">
                 <top>660</top>
                 <left>50</left>
                 <width>900</width>
@@ -521,7 +521,7 @@
             </control>
 
             <!-- Cancel Button -->
-            <control type="button" id="13004">
+            <control type="button" id="5004">
                 <top>710</top>
                 <left>250</left>
                 <width>500</width>

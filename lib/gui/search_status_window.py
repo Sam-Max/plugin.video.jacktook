@@ -146,7 +146,7 @@ class SearchStatusWindow(BaseWindow):
         self._monitor = xbmc.Monitor()
 
     def onInit(self):
-        self.getControl(13001).setLabel(translation(90241))
+        self.getControl(5001).setLabel(translation(90241))
         self.setProperty("instant_close", "false")
 
         # Set initial task names so they appear immediately
@@ -222,7 +222,7 @@ class SearchStatusWindow(BaseWindow):
         # Update progress
         if total_tasks > 0:
             percent = int((completed_tasks / total_tasks) * 100)
-            self.getControl(13002).setPercent(percent)
+            self.getControl(5002).setPercent(percent)
 
         self.setProperty("search_results_count", f"{translation(90243)}{total_results}")
 
@@ -233,6 +233,6 @@ class SearchStatusWindow(BaseWindow):
         super().onAction(action)
 
     def handle_action(self, action_id, control_id=None):
-        if action_id == 7 and control_id == 13004:  # Cancel button clicked
+        if action_id == 7 and control_id == 5004:  # Cancel button clicked
             self.task_manager.cancel_pending()
             self.close()
